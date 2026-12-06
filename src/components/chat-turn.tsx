@@ -62,7 +62,7 @@ function Bubble({
 }) {
   return (
     <div className="animate-rise flex gap-3">
-      <Avatar who={who} color={color} lively={lively} className="mt-0.5 size-10" />
+      <Avatar who={who} color={color} lively={lively} className="size-12 sm:size-14" />
       <div
         className="min-w-0 flex-1 rounded-2xl rounded-tl-md border bg-ink-900/70 px-4 py-3"
         style={{ borderColor: `color-mix(in srgb, ${color} 32%, var(--color-line))` }}

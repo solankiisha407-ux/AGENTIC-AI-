@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SAMPLE_TASKS } from "@/lib/agents/catalog";
+import { AGENTS, NEWUS, SAMPLE_TASKS, shortRole } from "@/lib/agents/catalog";
 import type { AgentId } from "@/lib/orchestrator/types";
 import { buildRunView } from "@/lib/orchestrator/view";
+import { Avatar } from "../characters";
 import { ChatTurn } from "../chat-turn";
 import { ArrowIcon, StopIcon } from "../icons";
 import { Timeline } from "../run-panels";
@@ -125,16 +126,40 @@ export function WorkspaceScreen() {
 
         {turns.length === 0 ? (
           /* Empty chat: introduce NEWUS and offer starting points. */
-          <div className="flex flex-1 flex-col justify-center py-10">
-            <p className="text-xs font-medium uppercase tracking-[0.18em] text-fog">AI Workspace</p>
-            <h2 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-snow sm:text-4xl">
-              Talk to NEWUS. <span className="text-gradient">The agents handle the work.</span>
-            </h2>
-            <p className="mt-3 max-w-2xl text-pretty text-sm leading-6 text-mist">
-              Say hello, ask a question or hand over a task. The orchestrator answers conversation by itself and brings in
-              specialist agents when there is real work to do. It remembers what was said earlier in the chat.
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2">
+          <div className="flex flex-1 flex-col justify-center py-5">
+            <div className="flex flex-col items-center text-center">
+              <Avatar who="newus" portrait lively className="h-32 w-28" />
+              <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-fog">{NEWUS.role}</p>
+              <h2 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-snow">
+                Hi, I&apos;m <span className="text-gradient">NEWUS</span>. Meet my team.
+              </h2>
+              <p className="mt-2 max-w-xl text-pretty text-sm leading-6 text-mist">
+                Say hello, ask a question or hand over a task. I answer conversation myself and bring in the right
+                specialists when there is real work to do.
+              </p>
+            </div>
+
+            {/* The five specialists. Choosing one drops a task for that agent into the message box. */}
+            <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+              {AGENTS.map((agent) => (
+                <li key={agent.id}>
+                  <button
+                    type="button"
+                    onClick={() => setDraft(agent.sampleTask)}
+                    title={`Put a task for ${agent.persona.name} in the message box`}
+                    className="group flex w-full flex-col items-center rounded-2xl border border-line bg-ink-900/60 px-3 pb-3 pt-3 text-center transition duration-300 hover:-translate-y-1 hover:bg-ink-900"
+                  >
+                    <Avatar who={agent.id} color={agent.accent} portrait className="h-28 w-24 transition duration-300 group-hover:scale-105" />
+                    <span className="mt-2 text-base font-semibold" style={{ color: agent.accent }}>
+                      {agent.persona.name}
+                    </span>
+                    <span className="text-xs font-medium text-mist">{shortRole(agent)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
               {SAMPLE_TASKS.map((sample) => (
                 <button
                   key={sample}

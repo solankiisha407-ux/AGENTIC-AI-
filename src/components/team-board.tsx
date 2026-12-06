@@ -80,7 +80,7 @@ function AgentRow({
       }}
     >
       <span className="relative shrink-0">
-        <Avatar who={agent.id} color={agent.accent} lively={state === "working"} className="size-10" />
+        <Avatar who={agent.id} color={agent.accent} lively={state === "working"} className="size-12" />
         {order ? (
           <span
             className="absolute -right-1.5 -top-1.5 grid size-[1.1rem] place-items-center rounded-full text-[0.6rem] font-bold text-ink-950"
@@ -154,7 +154,7 @@ export function TeamBoard({
   return (
     <section className="rounded-2xl border border-line bg-ink-900/70 p-4 backdrop-blur-sm" aria-label="Agent team">
       <div className="flex items-start gap-3">
-        <Avatar who="newus" lively={view.phase === "planning"} className="size-11" />
+        <Avatar who="newus" lively={view.phase === "planning"} className="size-14" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-snow">The team</h2>

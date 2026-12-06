@@ -27,19 +27,28 @@ export function MarketplaceScreen() {
 
       <div className="grid gap-5 md:grid-cols-2">
         {AGENTS.map((agent) => (
-          <Panel key={agent.id} as="article" className="flex flex-col p-6 transition hover:border-ink-700">
-            <div className="flex items-start gap-4">
-              <Avatar who={agent.id} color={agent.accent} className="size-14" />
+          <Panel key={agent.id} as="article" className="group flex flex-col overflow-hidden transition hover:border-ink-700">
+            <div
+              className="flex items-center gap-5 border-b border-line px-6 py-5"
+              style={{ background: `linear-gradient(110deg, color-mix(in srgb, ${agent.accent} 20%, transparent), transparent 75%)` }}
+            >
+              <Avatar
+                who={agent.id}
+                color={agent.accent}
+                portrait
+                className="h-36 w-32 transition duration-300 group-hover:scale-105"
+              />
               <div className="min-w-0">
-                <h2 className="text-lg font-semibold" style={{ color: agent.accent }}>
+                <h2 className="text-3xl font-semibold tracking-tight" style={{ color: agent.accent }}>
                   {agent.persona.name}
                 </h2>
-                <p className="text-sm font-medium text-snow">{agent.name}</p>
-                <p className="mt-1 text-sm text-fog">{agent.persona.trait}</p>
+                <p className="mt-0.5 text-sm font-medium text-snow">{agent.name}</p>
+                <p className="mt-2 text-sm leading-6 text-mist">{agent.persona.trait}</p>
               </div>
             </div>
 
-            <p className="mt-4 text-sm leading-6 text-mist">{agent.description}</p>
+            <div className="flex flex-1 flex-col p-6">
+            <p className="text-sm leading-6 text-mist">{agent.description}</p>
 
             <ul className="mt-4 flex flex-wrap gap-2" aria-label="Capabilities">
               {agent.capabilities.map((capability) => (
@@ -63,9 +72,10 @@ export function MarketplaceScreen() {
             </ul>
 
             <button type="button" onClick={() => trySample(agent.sampleTask)} className={`${buttonClasses.secondary} mt-5 self-start`}>
-              Try a sample task
+              Give {agent.persona.name} a task
               <ArrowIcon className="size-4" />
             </button>
+            </div>
           </Panel>
         ))}
 
