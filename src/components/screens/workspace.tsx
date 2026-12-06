@@ -140,7 +140,7 @@ export function WorkspaceScreen() {
           /* Empty chat: introduce NEWUS and offer starting points. */
           <div className="flex flex-1 flex-col justify-center py-5">
             <div className="flex flex-col items-center text-center">
-              <Avatar who="newus" pose="full" expression="happy" lively className="h-40 w-32" />
+              <Avatar who="newus" pose="portrait" expression="happy" lively className="h-32 w-28" />
               <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-fog">{NEWUS.role}</p>
               <h2 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-snow">
                 Hi, I&apos;m <span className="text-gradient">NEWUS</span>. Meet my team.
@@ -161,7 +161,7 @@ export function WorkspaceScreen() {
                     title={`Put a task for ${agent.persona.name} in the message box`}
                     className="group flex w-full flex-col items-center rounded-2xl border border-line bg-ink-900/60 px-3 pb-3 pt-3 text-center transition duration-300 hover:-translate-y-1 hover:bg-ink-900"
                   >
-                    <Avatar who={agent.id} color={agent.accent} pose="full" className="h-36 w-28 transition duration-300 group-hover:scale-105" />
+                    <Avatar who={agent.id} color={agent.accent} pose="portrait" className="h-28 w-24 transition duration-300 group-hover:scale-105" />
                     <span className="mt-2 text-base font-semibold" style={{ color: agent.accent }}>
                       {agent.persona.name}
                     </span>

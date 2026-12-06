@@ -34,7 +34,7 @@ Each agent is a character with a name, a face and a personality, and a task play
 | **Quill** | Content Writer Agent | Calm wordsmith |
 | **Atlas** | Report Generator Agent | Organised, ties everything together |
 
-The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Each can be shown as a head, a portrait or a full body holding the tool of its trade, with four expressions: neutral, thinking while it works, happy when it finishes and worried when something fails. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
+The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Each can be shown as a head or a head-and-shoulders portrait, with four expressions: neutral, thinking while it works, happy when it finishes and worried when something fails. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
 
 ## Analysing your own file
 

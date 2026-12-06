@@ -6,13 +6,13 @@ import type { AgentId } from "@/lib/orchestrator/types";
  * friendly robot in the agent's own colour, with one feature that hints at its job:
  * Sage's glasses, Digit's bar chart, Pitch's signal waves, Quill's feather, Atlas's bow tie.
  *
- * A character can be shown three ways (head, portrait, full body) and with four
+ * A character can be shown as a head or as a head-and-shoulders portrait, with four
  * expressions (neutral, thinking, happy, worried).
  */
 
 export type CharacterId = AgentId | "newus";
 export type Expression = "neutral" | "thinking" | "happy" | "worried";
-export type Pose = "head" | "portrait" | "full";
+export type Pose = "head" | "portrait";
 
 const INK = "#0b1020";
 const BLUSH = "#ff9ecb";
@@ -246,124 +246,16 @@ function Shoulders({ body }: Paint) {
   );
 }
 
-const ARM = { fill: "none", strokeWidth: 5, strokeLinecap: "round" as const };
-
-/**
- * What each character holds or does, in the 64 × 88 full-body space.
- * Drawn after the torso, so props sit in front of the body.
- */
-const POSES: Record<CharacterId, (paint: Paint) => React.ReactNode> = {
-  // NEWUS waves hello.
-  newus: ({ body, head }) => (
-    <>
-      <path d="M21.5 50q-8 5-7 13" stroke={body} {...ARM} />
-      <circle cx="14.5" cy="64" r="3.300" fill={head} />
-      <path d="M42.5 50q9-3 10.500-14" stroke={body} {...ARM} />
-      <circle cx="53.200" cy="34.500" r="3.600" fill={head} />
-      <path d="M57.500 30.500q2 2 1.200 4.800M59.800 27.800q3.400 3.700 1.800 8.800" fill="none" stroke="#fff" strokeOpacity="0.55" strokeWidth="1.200" strokeLinecap="round" />
-    </>
-  ),
-
-  // Sage holds up a magnifying glass.
-  research: ({ body, head }) => (
-    <>
-      <path d="M21.500 50q-8 5-7 13" stroke={body} {...ARM} />
-      <circle cx="14.500" cy="64" r="3.300" fill={head} />
-      <path d="M42.500 50q7 1 8-6" stroke={body} {...ARM} />
-      <path d="M51 44l2.800-4.800" stroke="#e2e8f0" strokeWidth="2.200" strokeLinecap="round" />
-      <circle cx="56.300" cy="34.800" r="5.400" fill="#fff" fillOpacity="0.16" stroke="#fff" strokeWidth="1.900" />
-      <path d="M53.500 33q1.300-2.200 3.800-2" fill="none" stroke="#fff" strokeOpacity="0.8" strokeWidth="1" strokeLinecap="round" />
-      <circle cx="50.800" cy="44.300" r="3.200" fill={head} />
-    </>
-  ),
-
-  // Digit shows a chart on a tablet.
-  analyst: ({ body, head }) => (
-    <>
-      <path d="M21.500 50q-8 5-7 13" stroke={body} {...ARM} />
-      <circle cx="14.500" cy="64" r="3.300" fill={head} />
-      <path d="M42.500 50q5 3 6 7" stroke={body} {...ARM} />
-      <rect x="43.500" y="45.500" width="16.500" height="13" rx="2.400" fill={INK} stroke="currentColor" strokeWidth="1.300" />
-      <rect x="46.300" y="52.500" width="2.600" height="3.800" rx="0.600" fill="#93c5fd" />
-      <rect x="50.300" y="49.800" width="2.600" height="6.500" rx="0.600" fill="#67e8f9" />
-      <rect x="54.300" y="47.800" width="2.600" height="8.500" rx="0.600" fill="#a5f3fc" />
-      <circle cx="48.500" cy="58.800" r="3.200" fill={head} />
-    </>
-  ),
-
-  // Pitch calls it out through a megaphone.
-  marketing: ({ body, head }) => (
-    <>
-      <path d="M21.500 50q-9 3-4.500 10.500" stroke={body} {...ARM} />
-      <circle cx="17.500" cy="61.500" r="3.300" fill={head} />
-      <path d="M42.500 50q7-1 8-8" stroke={body} {...ARM} />
-      <path d="M48.500 38.500l11-5.500v13.500l-11-4.500z" fill="#fff" />
-      <rect x="46.300" y="37.800" width="3.200" height="5.600" rx="1.300" fill="currentColor" />
-      <path d="M61.800 36.500q2 3.200 0 6.400" fill="none" stroke="currentColor" strokeWidth="1.400" strokeLinecap="round" />
-      <circle cx="50.300" cy="43.300" r="3.200" fill={head} />
-    </>
-  ),
-
-  // Quill writes in a notebook.
-  writer: ({ body, head }) => (
-    <>
-      <path d="M21.500 50q-5 2-4.500 7" stroke={body} {...ARM} />
-      <rect x="6" y="52" width="13.500" height="16.500" rx="1.800" fill="#fff" />
-      <path d="M8.500 56.500h8.500M8.500 59.800h8.500M8.500 63.100h5.500" stroke={INK} strokeOpacity="0.4" strokeWidth="1" strokeLinecap="round" />
-      <circle cx="16.800" cy="58" r="3.200" fill={head} />
-      <path d="M42.500 50q7 4 3 11" stroke={body} {...ARM} />
-      <path d="M45 62.500l-5 6" stroke="#fff" strokeWidth="1.700" strokeLinecap="round" />
-      <circle cx="45.300" cy="61.800" r="3.200" fill={head} />
-    </>
-  ),
-
-  // Atlas carries a clipboard with everything ticked off.
-  report: ({ body, head }) => (
-    <>
-      <path d="M21.500 50q-8 5-7 13" stroke={body} {...ARM} />
-      <circle cx="14.500" cy="64" r="3.300" fill={head} />
-      <path d="M42.500 50q5 3 5.500 8" stroke={body} {...ARM} />
-      <rect x="43.500" y="46" width="14.500" height="18.500" rx="2.200" fill="#fff" />
-      <rect x="47.800" y="44.300" width="6" height="3.600" rx="1.300" fill="currentColor" />
-      <path d="M46.300 52.300l1.300 1.300 2.200-2.400M46.300 57.300l1.300 1.300 2.200-2.400" fill="none" stroke="#10b981" strokeWidth="1.300" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M51.800 52.800h3.800M51.800 57.800h3.800" stroke={INK} strokeOpacity="0.4" strokeWidth="1" strokeLinecap="round" />
-      <circle cx="47.800" cy="59" r="3.200" fill={head} />
-    </>
-  ),
-};
-
-function FullBody({ who, paint }: { who: CharacterId; paint: Paint }) {
-  return (
-    <>
-      <ellipse cx="32" cy="84.500" rx="17" ry="2.600" fill="#000" opacity="0.28" />
-      {/* Legs and feet */}
-      <rect x="24.500" y="68" width="6" height="12" rx="3" fill={paint.body} />
-      <rect x="33.500" y="68" width="6" height="12" rx="3" fill={paint.body} />
-      <ellipse cx="26.500" cy="81.500" rx="5.800" ry="3.100" fill={paint.head} />
-      <ellipse cx="37.500" cy="81.500" rx="5.800" ry="3.100" fill={paint.head} />
-      {/* Neck and torso */}
-      <rect x="28.500" y="36" width="7" height="12" rx="2" fill={paint.body} />
-      <rect x="19.500" y="45.500" width="25" height="26" rx="10" fill={paint.body} />
-      <path d="M23.500 51q8.500-4 17 0" fill="none" stroke="#fff" strokeOpacity="0.22" strokeWidth="1.200" strokeLinecap="round" />
-      <circle cx="32" cy="57" r="2.500" fill="#fff" opacity="0.9" />
-      <circle cx="32" cy="57" r="4.600" fill="#fff" opacity="0.14" />
-      <rect x="26.500" y="63" width="11" height="3" rx="1.500" fill="#fff" opacity="0.16" />
-      {POSES[who](paint)}
-    </>
-  );
-}
-
 /* ------------------------------------------------------------------ */
 /* The component                                                       */
 /* ------------------------------------------------------------------ */
 
-const VIEW_BOX: Record<Pose, string> = { head: "0 0 48 48", portrait: "0 0 48 58", full: "0 0 64 88" };
+const VIEW_BOX: Record<Pose, string> = { head: "0 0 48 48", portrait: "0 0 48 58" };
 
 /**
  * A character.
  * - `pose="head"` (default): the head on a tinted tile, for chat bubbles and lists.
- * - `pose="portrait"`: head and shoulders on a glowing backdrop.
- * - `pose="full"`: the whole character, holding the tool of its trade.
+ * - `pose="portrait"`: head and shoulders on a glowing backdrop, where the character is the star.
  * `expression` changes the eyes, brows and mouth. `lively` makes the character bob.
  */
 export function Avatar({
@@ -388,7 +280,7 @@ export function Avatar({
   const bodyId = `${id}-body`;
   const paint: Paint = { head: `url(#${headId})`, body: `url(#${bodyId})` };
   const isLead = who === "newus";
-  const showcase = pose !== "head";
+  const showcase = pose === "portrait";
   const base = isLead ? "#4f7dff" : color;
 
   const head = (
@@ -413,7 +305,7 @@ export function Avatar({
       }}
       aria-hidden="true"
     >
-      <svg viewBox={VIEW_BOX[pose]} className={pose === "head" ? "size-full p-[5%]" : pose === "portrait" ? "size-full pt-[6%]" : "size-full p-[4%]"}>
+      <svg viewBox={VIEW_BOX[pose]} className={pose === "head" ? "size-full p-[5%]" : "size-full pt-[6%]"}>
         <defs>
           <linearGradient id={headId} x1="0.15" y1="0" x2="0.85" y2="1">
             {isLead ? (
@@ -436,18 +328,8 @@ export function Avatar({
           </linearGradient>
         </defs>
 
-        {pose === "full" ? (
-          <>
-            <FullBody who={who} paint={paint} />
-            {/* The head keeps its own 48-wide drawing space, centred over the body. */}
-            <g transform="translate(8 0)">{head}</g>
-          </>
-        ) : (
-          <>
-            {pose === "portrait" ? <Shoulders {...paint} /> : null}
-            {head}
-          </>
-        )}
+        {pose === "portrait" ? <Shoulders {...paint} /> : null}
+        {head}
       </svg>
     </span>
   );
