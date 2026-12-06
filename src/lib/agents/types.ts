@@ -1,4 +1,4 @@
-import type { AgentResult } from "@/lib/tools/types";
+import type { AgentResult, Upload } from "@/lib/tools/types";
 
 /** What the orchestrator gives an agent when it delegates a step. */
 export interface AgentContext {
@@ -10,6 +10,8 @@ export interface AgentContext {
   instruction: string;
   /** Results from agents that already finished. */
   previous: AgentResult[];
+  /** The file attached to this message, if any (name and size only; tools read the rows). */
+  upload?: Pick<Upload, "name" | "totalRows">;
   /** True when a real AI model is connected. */
   live: boolean;
   /** Runs one of this agent's tools. Calling a tool the agent does not own throws. */

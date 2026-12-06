@@ -86,6 +86,11 @@ export const CopyIcon = (p: IconProps) => (
     <path d="M5 15V6a2 2 0 0 1 2-2h9" />
   </Svg>
 );
+export const ClipIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M20 11.5l-7.8 7.8a5 5 0 0 1-7.100-7.100l8.200-8.200a3.300 3.300 0 0 1 4.700 4.700l-8.200 8.200a1.700 1.700 0 0 1-2.400-2.400l7.500-7.500" />
+  </Svg>
+);
 export const OrchestratorIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="M12 4v5M12 9l-6 5M12 9l6 5" />

@@ -8,7 +8,7 @@ import type { AgentId } from "@/lib/orchestrator/types";
 import { buildRunView } from "@/lib/orchestrator/view";
 import { Avatar } from "../characters";
 import { ChatTurn } from "../chat-turn";
-import { ArrowIcon, StopIcon } from "../icons";
+import { ArrowIcon, ClipIcon, CrossIcon, StopIcon } from "../icons";
 import { Timeline } from "../run-panels";
 import { useRun } from "../run-provider";
 import { TeamBoard } from "../team-board";
@@ -32,6 +32,9 @@ export function WorkspaceScreen() {
     newConversation,
     openChat,
     openRun,
+    attachment,
+    attach,
+    removeAttachment,
   } = useRun();
   const live = provider?.active.live ?? false;
 
@@ -54,6 +57,15 @@ export function WorkspaceScreen() {
     if (text.trim().length < 2 || isRunning || needsPick) return;
     start(text, manual ? picked : []);
     setDraft(""); // The message moves into the conversation and the box is ready for the next one.
+  };
+
+  // Attaching a file: by the paperclip button or by dropping it on the message box.
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const addFile = async (file: File | undefined) => {
+    if (!file) return;
+    setFileError(await attach(file));
   };
 
   const togglePick = (agentId: AgentId) =>
@@ -128,7 +140,7 @@ export function WorkspaceScreen() {
           /* Empty chat: introduce NEWUS and offer starting points. */
           <div className="flex flex-1 flex-col justify-center py-5">
             <div className="flex flex-col items-center text-center">
-              <Avatar who="newus" portrait lively className="h-32 w-28" />
+              <Avatar who="newus" pose="full" expression="happy" lively className="h-40 w-32" />
               <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-fog">{NEWUS.role}</p>
               <h2 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-snow">
                 Hi, I&apos;m <span className="text-gradient">NEWUS</span>. Meet my team.
@@ -149,7 +161,7 @@ export function WorkspaceScreen() {
                     title={`Put a task for ${agent.persona.name} in the message box`}
                     className="group flex w-full flex-col items-center rounded-2xl border border-line bg-ink-900/60 px-3 pb-3 pt-3 text-center transition duration-300 hover:-translate-y-1 hover:bg-ink-900"
                   >
-                    <Avatar who={agent.id} color={agent.accent} portrait className="h-28 w-24 transition duration-300 group-hover:scale-105" />
+                    <Avatar who={agent.id} color={agent.accent} pose="full" className="h-36 w-28 transition duration-300 group-hover:scale-105" />
                     <span className="mt-2 text-base font-semibold" style={{ color: agent.accent }}>
                       {agent.persona.name}
                     </span>
@@ -196,12 +208,78 @@ export function WorkspaceScreen() {
               event.preventDefault();
               send(draft);
             }}
-            className="overflow-hidden rounded-2xl border border-line bg-ink-900/95 shadow-2xl shadow-black/40 backdrop-blur transition-colors focus-within:border-electric/50"
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes("Files")) {
+                event.preventDefault();
+                setDragging(true);
+              }
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDragging(false);
+              void addFile(event.dataTransfer.files[0]);
+            }}
+            className={`overflow-hidden rounded-2xl border bg-ink-900/95 shadow-2xl shadow-black/40 backdrop-blur transition-colors focus-within:border-electric/50 ${
+              dragging ? "border-aqua" : "border-line"
+            }`}
           >
+            <input
+              ref={fileInput}
+              type="file"
+              accept=".csv,.tsv,.txt,text/csv"
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={(event) => {
+                void addFile(event.target.files?.[0]);
+                event.target.value = ""; // Allow choosing the same file again.
+              }}
+            />
+
+            {attachment ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line/70 px-4 py-2.5">
+                <span className="flex min-w-0 items-center gap-2 rounded-full border border-aqua/40 bg-aqua/10 py-1 pl-3 pr-1 text-xs text-cyan-100">
+                  <ClipIcon className="size-3.5 shrink-0" />
+                  <span className="truncate font-medium">{attachment.name}</span>
+                  <span className="shrink-0 text-cyan-200/70">
+                    {attachment.rows.toLocaleString()} rows × {attachment.columns} columns
+                  </span>
+                  <button
+                    type="button"
+                    onClick={removeAttachment}
+                    disabled={isRunning}
+                    aria-label={`Remove ${attachment.name}`}
+                    className="grid size-5 shrink-0 place-items-center rounded-full text-cyan-100 transition hover:bg-aqua/25 disabled:cursor-not-allowed"
+                  >
+                    <CrossIcon className="size-3" />
+                  </button>
+                </span>
+                <span className="text-xs leading-5 text-fog">
+                  Digit will analyse this file. Its figures are sent to the server{live ? " and the AI provider" : ""}, so
+                  don&apos;t attach confidential data.
+                </span>
+              </div>
+            ) : null}
+            {fileError ? (
+              <p role="alert" className="border-b border-line/70 px-4 py-2 text-xs leading-5 text-rose-200">
+                {fileError}
+              </p>
+            ) : null}
             <label htmlFor="task" className="sr-only">
               Message NEWUS
             </label>
             <div className="flex items-end gap-3 px-4 pt-3">
+              <button
+                type="button"
+                onClick={() => fileInput.current?.click()}
+                disabled={isRunning}
+                aria-label="Attach a CSV file"
+                title="Attach a CSV file for Digit to analyse"
+                className="mb-1 grid size-10 shrink-0 place-items-center rounded-full border border-line text-mist transition hover:border-aqua/60 hover:text-snow disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ClipIcon className="size-[1.1rem]" />
+              </button>
               <textarea
                 id="task"
                 value={draft}
@@ -217,7 +295,13 @@ export function WorkspaceScreen() {
                 maxLength={MAX_LENGTH}
                 // The surrounding box shows focus with its border, so the inner outline is switched off.
                 style={{ outline: "none" }}
-                placeholder={turns.length ? "Reply, ask a follow-up, or give a new task" : "Say hi, ask a question, or give a task"}
+                placeholder={
+                  attachment
+                    ? "Ask about this file, e.g. What are the main trends?"
+                    : turns.length
+                      ? "Reply, ask a follow-up, or give a new task"
+                      : "Say hi, ask a question, give a task, or attach a CSV file"
+                }
                 className="block max-h-48 min-h-12 w-full resize-none bg-transparent py-1 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
               />
               {isRunning ? (

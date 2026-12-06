@@ -13,6 +13,15 @@ export interface AgentResult {
   origin: Origin;
 }
 
+/** A parsed file the user attached. */
+export interface Upload {
+  name: string;
+  columns: string[];
+  rows: Record<string, string>[];
+  /** Rows in the original file; larger than rows.length when the file was cut to the limit. */
+  totalRows: number;
+}
+
 /** Shared state a tool can read while it runs. */
 export interface ToolEnv {
   task: string;
@@ -21,6 +30,8 @@ export interface ToolEnv {
   previous: AgentResult[];
   /** Earlier exchanges in the conversation, oldest first. */
   history: HistoryTurn[];
+  /** Present when the user attached a file to this message. */
+  upload?: Upload;
   llm: LLMProvider;
 }
 

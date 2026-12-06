@@ -2,7 +2,15 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ProviderStatus } from "@/lib/llm";
-import { HISTORY_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRecord } from "@/lib/orchestrator/types";
+import {
+  FILE_LIMITS,
+  HISTORY_LIMITS,
+  type AgentId,
+  type HistoryTurn,
+  type RunEvent,
+  type RunRecord,
+} from "@/lib/orchestrator/types";
+import { parseCsv } from "@/lib/tools/csv-parse";
 import { createLocalStore } from "@/lib/store/local-store";
 
 export interface Settings {
@@ -17,6 +25,14 @@ export interface Chat {
   updatedAt: number;
   /** Finished exchanges, oldest first. */
   runs: RunRecord[];
+}
+
+/** A file attached to the open chat. It is kept in memory only and is never saved in the browser. */
+export interface Attachment {
+  name: string;
+  text: string;
+  rows: number;
+  columns: number;
 }
 
 const DEFAULT_SETTINGS: Settings = { simulateFailure: false, pace: "normal" };
@@ -53,6 +69,11 @@ interface RunContextValue {
   newConversation(): void;
   openChat(id: string): void;
   deleteChat(id: string): void;
+  /** The file attached to this chat, sent with every message until it is removed. */
+  attachment: Attachment | null;
+  /** Attaches a file. Resolves to an error message when the file cannot be used, otherwise null. */
+  attach(file: File): Promise<string | null>;
+  removeAttachment(): void;
   openRun(id: string | null): void;
   clearHistory(): void;
   settings: Settings;
@@ -95,6 +116,8 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   // The ref is what start() reads (it must not be stale); the state is what screens render.
   const activeChatRef = useRef<string | null>(null);
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
+  const attachmentRef = useRef<Attachment | null>(null);
+  const [attachment, setAttachment] = useState<Attachment | null>(null);
   const [provider, setProvider] = useState<ProviderStatus | null>(null);
   const [providerError, setProviderError] = useState(false);
 
@@ -123,9 +146,44 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   const settings = useMemo<Settings>(() => ({ ...DEFAULT_SETTINGS, ...storedSettings }), [storedSettings]);
   const thread = useMemo(() => chats.find((chat) => chat.id === activeChatId)?.runs ?? NO_RUNS, [chats, activeChatId]);
 
+  const attach = useCallback(async (file: File): Promise<string | null> => {
+    if (/\.(xlsx?|xlsm|ods|numbers)$/i.test(file.name)) {
+      return "Excel files can't be read yet. In Excel choose File → Save As → CSV, then attach the CSV file.";
+    }
+    if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
+      return "Only CSV files can be attached (.csv, .tsv or .txt with columns).";
+    }
+    if (file.size > FILE_LIMITS.chars) {
+      return "That file is too large. The limit is about 1 MB; try a smaller extract.";
+    }
+    let text: string;
+    try {
+      text = await file.text();
+    } catch {
+      return "The file could not be read.";
+    }
+    const rows = parseCsv(text);
+    const columns = Object.keys(rows[0] ?? {}).length;
+    if (rows.length === 0 || columns === 0) {
+      return "No rows were found. The file needs a header row followed by data rows.";
+    }
+    const next: Attachment = { name: file.name, text, rows: rows.length, columns };
+    attachmentRef.current = next;
+    setAttachment(next);
+    return null;
+  }, []);
+
+  const removeAttachment = useCallback(() => {
+    attachmentRef.current = null;
+    setAttachment(null);
+  }, []);
+
   const selectChat = useCallback((id: string | null) => {
     activeChatRef.current = id;
     setActiveChatId(id);
+    // A file belongs to the chat it was attached in.
+    attachmentRef.current = null;
+    setAttachment(null);
     setCurrent(null);
     setSelectedId(null);
   }, []);
@@ -154,6 +212,8 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       reply: (run.output ?? "").slice(0, HISTORY_LIMITS.replyChars),
     }));
 
+    const attached = attachmentRef.current;
+
     let record: RunRecord = {
       id: `pending-${Date.now()}`,
       task,
@@ -161,6 +221,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       startedAt: Date.now(),
       status: "running",
       events: [],
+      fileName: attached?.name,
     };
     setSelectedId(null);
     setCurrent(record);
@@ -175,6 +236,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
           pace: options.pace,
           agents,
           history: memory,
+          file: attached ? { name: attached.name, text: attached.text } : undefined,
         }),
         signal: controller.signal,
       });
@@ -291,6 +353,9 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       newConversation,
       openChat,
       deleteChat,
+      attachment,
+      attach,
+      removeAttachment,
       openRun: setSelectedId,
       clearHistory,
       settings,
@@ -311,6 +376,9 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     newConversation,
     openChat,
     deleteChat,
+    attachment,
+    attach,
+    removeAttachment,
     clearHistory,
     settings,
     updateSettings,

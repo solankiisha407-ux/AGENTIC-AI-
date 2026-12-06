@@ -1,5 +1,6 @@
 import "server-only";
 import { computeStatistics, detectTrend, loadSalesDataset } from "./data";
+import { findPatterns, profileColumns } from "./explore";
 import { campaignMetrics, loadCampaigns, rankCampaigns } from "./marketing";
 import { collectOutputs, compileReport } from "./report";
 import { searchNotes, summariseFindings } from "./research";
@@ -16,6 +17,8 @@ export const TOOLS: Record<string, ToolImpl> = {
   load_dataset: loadSalesDataset,
   compute_statistics: computeStatistics,
   detect_trend: detectTrend,
+  profile_columns: profileColumns,
+  find_patterns: findPatterns,
   load_campaigns: loadCampaigns,
   campaign_metrics: campaignMetrics,
   rank_campaigns: rankCampaigns,

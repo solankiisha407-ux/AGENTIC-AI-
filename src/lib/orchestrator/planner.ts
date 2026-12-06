@@ -57,6 +57,7 @@ const ABOUT_NEWUS = [
   "",
   "### What I can help with",
   "- **Answer questions and explain topics**, such as how something works or what a term means.",
+  "- **Analyse a CSV file you attach** with the paperclip button: what each column holds, totals and averages, trends over time, splits by category.",
   "- **Analyse the built-in sales dataset**: totals, averages, trends by month and region.",
   "- **Evaluate the built-in marketing campaigns**: click rate, conversion rate, cost per conversion, return on spend.",
   "- **Write** summaries, memos and emails based on what the agents find.",
@@ -65,7 +66,7 @@ const ABOUT_NEWUS = [
   "",
   "### What I can't do yet",
   "- Search the live internet, so I may not know recent news or prices.",
-  "- Read your own files, or any data outside the built-in samples.",
+  "- Read Excel, PDF or Word files. Save a spreadsheet as CSV first, then attach it.",
   "- Carry memory from one chat into another: each chat remembers only its own messages.",
   "",
   "Try: **Analyse the sales data and write a short memo for management**.",
@@ -101,6 +102,8 @@ const directPlan = (reply: string, origin: "ai" | "simulated"): Plan => ({
   directOrigin: origin,
 });
 
+const FILE_INSTRUCTION = "Work out what each column of the attached file holds, calculate statistics and look for trends and patterns.";
+
 /** Agents always run in this order so that later ones can use earlier results. */
 const ORDER: AgentId[] = ["research", "analyst", "marketing", "writer", "report"];
 
@@ -115,8 +118,14 @@ export function titleFromTask(task: string): string {
   return short.charAt(0).toUpperCase() + short.slice(1);
 }
 
+/** What the planner is told about an attached file. */
+export interface FileInfo {
+  name: string;
+  columns: string[];
+}
+
 /** Keyword rules: the mock planner, and the fallback when the AI planner fails. */
-function selectByRules(task: string): { selected: Map<AgentId, Selection>; notes: string[] } {
+function selectByRules(task: string, file?: FileInfo): { selected: Map<AgentId, Selection>; notes: string[] } {
   const selected = new Map<AgentId, Selection>();
   const notes: string[] = [];
 
@@ -137,6 +146,14 @@ function selectByRules(task: string): { selected: Map<AgentId, Selection>; notes
   if (writer.length) selected.set("writer", { reason: `The task mentions ${quote(writer)}.` });
   if (report.length) selected.set("report", { reason: `The task mentions ${quote(report)}.` });
 
+  // An attached file is for the Data Analyst, whatever words the message uses.
+  if (file) {
+    selected.set("analyst", { reason: `A file is attached (${file.name}).`, instruction: FILE_INSTRUCTION });
+    notes.push("The Data Analyst was included because a file is attached.");
+    // A question about the file ("what are the trends?") is not a request for background research.
+    if (!/(research|investigate|background)/i.test(task)) selected.delete("research");
+  }
+
   if (selected.size === 0) {
     selected.set("research", { reason: "No specialist keyword was recognised, so the task starts with background research." });
     selected.set("writer", { reason: "A written answer is the default result." });
@@ -150,6 +167,7 @@ async function selectWithModel(
   task: string,
   llm: LLMProvider,
   history: HistoryTurn[],
+  file?: FileInfo,
 ): Promise<{ selected: Map<AgentId, Selection>; objective?: string } | { reply: string } | { error: string }> {
   const catalog = AGENTS.map((agent) => `- "${agent.id}": ${agent.name}. ${agent.description}`).join("\n");
 
@@ -162,7 +180,9 @@ async function selectWithModel(
       "",
       "Rules:",
       "- Choose only the agents the task really needs. One agent is fine.",
-      '- "analyst" can only analyse the bundled fictional sales dataset (month, region, orders, units, revenue, returns).',
+      file
+        ? `- The user attached a file named "${file.name}" with these columns: ${file.columns.slice(0, 30).join(", ")}. "analyst" will analyse this file. Include "analyst" unless the message is only conversation.`
+        : '- "analyst" can only analyse the bundled fictional sales dataset (month, region, orders, units, revenue, returns).',
       '- "marketing" can only analyse the bundled fictional campaign dataset (spend, impressions, clicks, conversions, revenue).',
       '- Use "research" for general knowledge questions and background.',
       '- Use "writer" when the user wants prose such as a summary, article or email.',
@@ -272,15 +292,21 @@ export async function createPlan(
   llm: LLMProvider,
   chosen: AgentId[] = [],
   history: HistoryTurn[] = [],
+  file?: FileInfo,
 ): Promise<Plan> {
   // The user picked the agents by hand: respect that, and only apply the safety rules.
   if (chosen.length) {
-    const selected = new Map<AgentId, Selection>(chosen.map((agentId) => [agentId, { reason: "Chosen by you." }]));
+    const selected = new Map<AgentId, Selection>(
+      chosen.map((agentId) => [
+        agentId,
+        { reason: "Chosen by you.", instruction: file && agentId === "analyst" ? FILE_INSTRUCTION : undefined },
+      ]),
+    );
     return finalisePlan(task, selected, "chosen by you", []);
   }
 
   if (llm.live) {
-    const attempt = await selectWithModel(task, llm, history);
+    const attempt = await selectWithModel(task, llm, history, file);
     if ("reply" in attempt) return directPlan(attempt.reply, "ai");
     if (!("error" in attempt)) {
       return finalisePlan(
@@ -293,8 +319,8 @@ export async function createPlan(
       );
     }
     if (isSmallTalk(task)) return directPlan(offlineReply(task), "simulated");
-    if (isFollowUp(task, history)) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
-    const rules = selectByRules(task);
+    if (isFollowUp(task, history) && !file) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
+    const rules = selectByRules(task, file);
     return finalisePlan(task, rules.selected, "using keyword rules", [
       `The AI planner could not be used (${attempt.error}), so keyword rules decided.`,
       ...rules.notes,
@@ -302,7 +328,7 @@ export async function createPlan(
   }
 
   if (isSmallTalk(task)) return directPlan(offlineReply(task), "simulated");
-  if (isFollowUp(task, history)) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
-  const rules = selectByRules(task);
+  if (isFollowUp(task, history) && !file) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
+  const rules = selectByRules(task, file);
   return finalisePlan(task, rules.selected, "using keyword rules (mock planner)", rules.notes);
 }

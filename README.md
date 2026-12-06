@@ -34,7 +34,26 @@ Each agent is a character with a name, a face and a personality, and a task play
 | **Quill** | Content Writer Agent | Calm wordsmith |
 | **Atlas** | Report Generator Agent | Organised, ties everything together |
 
-The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
+The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Each can be shown as a head, a portrait or a full body holding the tool of its trade, with four expressions: neutral, thinking while it works, happy when it finishes and worried when something fails. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
+
+## Analysing your own file
+
+Attach a CSV file with the paperclip button, or drop it on the message box, and Digit analyses it in place of the sample data.
+
+What Digit does with a file it has never seen:
+
+1. **Profiles the columns:** works out whether each holds numbers, dates or text, and counts blanks and distinct values.
+2. **Summarises the numbers:** total, mean, median, min, max and standard deviation, skipping ids, codes and years.
+3. **Looks for patterns:** the main figure split by up to two categories, its trend by month, and the strongest link between two numeric columns.
+
+It reads numbers the way people type them ("₹4,500", "12%", "(300)"), dates as day/month/year when the order is ambiguous, and files separated by commas, semicolons or tabs.
+
+Limits and privacy:
+
+- CSV, TSV or delimited text only, up to about 1 MB. The first 5,000 rows and 40 columns are analysed. Excel files must be saved as CSV first.
+- The file is held in the browser's memory for the open chat and sent with each message. It is never written to browser storage or kept on the server.
+- The answers, which quote a few example values from the file, are saved in the chat history like any other answer.
+- In live mode the figures Digit produces are passed to the AI provider when another agent writes about them. **Do not attach confidential data.**
 
 ## Conversation and memory
 
@@ -155,7 +174,7 @@ The sample CSV files are bundled with the API route through `outputFileTracingIn
 ## Roadmap
 
 - Let the model choose which tools to call inside each agent (model-driven tool calling).
-- Upload your own CSV or Excel file for the Data Analyst Agent.
+- Read Excel files directly, without saving as CSV first.
 - Run independent agents in parallel.
 - Export reports as Markdown or PDF.
 

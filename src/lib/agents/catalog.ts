@@ -74,12 +74,12 @@ export const AGENTS: AgentInfo[] = [
     name: "Data Analyst Agent",
     role: "Turns tabular data into statistics and trends",
     description:
-      "Loads a sample dataset, calculates descriptive statistics for every numeric column and measures the revenue trend over time and by region.",
-    capabilities: ["CSV loading", "Descriptive statistics", "Trend detection", "Group comparison"],
+      "Analyses a CSV file you attach, or the built-in sales sample. Works out what each column holds, calculates statistics, and looks for trends, category splits and relationships.",
+    capabilities: ["Your own CSV files", "Descriptive statistics", "Trend detection", "Group comparison"],
     tools: [
       {
         name: "load_dataset",
-        description: "Reads and parses the fictional sales CSV.",
+        description: "Reads the attached CSV file, or the fictional sales sample when no file is attached.",
         kind: "computed",
       },
       {
@@ -88,8 +88,18 @@ export const AGENTS: AgentInfo[] = [
         kind: "computed",
       },
       {
+        name: "profile_columns",
+        description: "Works out whether each column of an attached file holds numbers, dates or text.",
+        kind: "computed",
+      },
+      {
+        name: "find_patterns",
+        description: "Looks for a split by category, a trend over time and linked columns in an attached file.",
+        kind: "computed",
+      },
+      {
         name: "detect_trend",
-        description: "Fits a straight line to monthly revenue and compares regions.",
+        description: "For the sales sample: fits a straight line to monthly revenue and compares regions.",
         kind: "computed",
       },
     ],

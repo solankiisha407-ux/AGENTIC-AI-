@@ -78,6 +78,8 @@ export interface RunRecord {
   events: RunEvent[];
   output?: string;
   error?: string;
+  /** Name of the file attached to this message, if any. */
+  fileName?: string;
 }
 
 /** One earlier exchange in the conversation, sent by the browser so the server stays stateless. */
@@ -94,6 +96,14 @@ export function formatHistory(history: HistoryTurn[]): string {
   return history.map((turn) => `User: ${turn.task}\nNEWUS: ${turn.reply}`).join("\n\n");
 }
 
+/** A file the user attached, sent as text. Only CSV-style files are supported. */
+export interface AttachedFile {
+  name: string;
+  text: string;
+}
+
+export const FILE_LIMITS = { chars: 1_000_000, rows: 5000, columns: 40, nameChars: 120 } as const;
+
 export interface RunRequest {
   task: string;
   /** Demo switch: make the first tool call fail once to show the retry path. */
@@ -103,4 +113,6 @@ export interface RunRequest {
   agents?: AgentId[];
   /** Earlier exchanges in this conversation, oldest first. */
   history?: HistoryTurn[];
+  /** A CSV file for the Data Analyst to work on in place of the sample data. */
+  file?: AttachedFile;
 }

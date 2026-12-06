@@ -1,6 +1,8 @@
 import { runOrchestration } from "@/lib/orchestrator/run";
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
-import { HISTORY_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRequest } from "@/lib/orchestrator/types";
+import { FILE_LIMITS, HISTORY_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRequest } from "@/lib/orchestrator/types";
+import { parseCsv } from "@/lib/tools/csv-parse";
+import type { Upload } from "@/lib/tools/types";
 
 const MAX_TASK_LENGTH = 2000;
 
@@ -34,6 +36,32 @@ export async function POST(request: Request) {
       reply: turn.reply.slice(0, HISTORY_LIMITS.replyChars),
     }));
 
+  // An attached file arrives as text. Check its size, parse it, and cut it to the limits.
+  let upload: Upload | undefined;
+  if (body?.file !== undefined && body.file !== null) {
+    const { name, text } = body.file as { name?: unknown; text?: unknown };
+    if (typeof name !== "string" || typeof text !== "string") {
+      return Response.json({ error: "The attached file could not be read." }, { status: 400 });
+    }
+    if (text.length > FILE_LIMITS.chars) {
+      return Response.json({ error: "The attached file is too large. The limit is about 1 MB." }, { status: 413 });
+    }
+    const parsed = parseCsv(text);
+    const columns = Object.keys(parsed[0] ?? {}).slice(0, FILE_LIMITS.columns);
+    if (parsed.length === 0 || columns.length === 0) {
+      return Response.json(
+        { error: "No rows were found in the attached file. It needs a header row followed by data rows." },
+        { status: 400 },
+      );
+    }
+    upload = {
+      name: name.slice(0, FILE_LIMITS.nameChars) || "attached file",
+      columns,
+      rows: parsed.slice(0, FILE_LIMITS.rows).map((row) => Object.fromEntries(columns.map((column) => [column, row[column] ?? ""]))),
+      totalRows: parsed.length,
+    };
+  }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -52,6 +80,7 @@ export async function POST(request: Request) {
           { task, simulateFailure: body?.simulateFailure === true, pace: body?.pace === "fast" ? "fast" : "normal", agents, history },
           emit,
           request.signal,
+          upload,
         );
       } catch (error) {
         if (!request.signal.aborted) {

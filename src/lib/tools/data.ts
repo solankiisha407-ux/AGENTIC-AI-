@@ -1,5 +1,6 @@
 import "server-only";
 import { loadDataset, type Row } from "./csv";
+import { toNumber } from "./csv-parse";
 import { describe, linearSlope, type ColumnStats } from "./stats";
 import type { ToolImpl } from "./types";
 
@@ -23,7 +24,20 @@ const rowsOf = (input: Record<string, unknown>): Row[] => {
   return input.rows as Row[];
 };
 
-export const loadSalesDataset: ToolImpl = async () => {
+export const loadSalesDataset: ToolImpl = async (input, env) => {
+  // The attached file, when the agent asks for it.
+  if (input.source === "upload") {
+    if (!env.upload) throw new Error("No file is attached to this message.");
+    const { name, columns, rows, totalRows } = env.upload;
+    const data: DatasetData = { file: name, columns, rows };
+    return {
+      summary: `Loaded ${rows.length} rows and ${columns.length} columns from the attached file${
+        totalRows > rows.length ? ` (first ${rows.length} of ${totalRows} rows)` : ""
+      }`,
+      data,
+    };
+  }
+
   const { file, rows } = await loadDataset("sales");
   const columns = Object.keys(rows[0] ?? {});
   const data: DatasetData = { file, columns, rows };
@@ -35,8 +49,10 @@ export const computeStatistics: ToolImpl = async (input) => {
   const columns = Object.keys(rows[0] ?? {});
   const stats: ColumnStats[] = [];
   for (const column of columns) {
-    const values = rows.map((row) => Number(row[column]));
-    if (values.every((value) => Number.isFinite(value))) stats.push(describe(column, values));
+    // A column counts as numeric when at least 80% of its filled cells are numbers.
+    const filled = rows.map((row) => row[column] ?? "").filter((value) => value !== "");
+    const values = filled.map(toNumber).filter((value) => Number.isFinite(value));
+    if (filled.length > 0 && values.length / filled.length >= 0.8) stats.push(describe(column, values));
   }
   return {
     summary: `Calculated statistics for ${stats.length} numeric columns (${stats.map((s) => s.column).join(", ")})`,

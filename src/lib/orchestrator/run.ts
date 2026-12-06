@@ -4,7 +4,7 @@ import { AGENT_BY_ID } from "@/lib/agents/catalog";
 import type { AgentContext } from "@/lib/agents/types";
 import { getProvider } from "@/lib/llm";
 import { TOOLS } from "@/lib/tools";
-import type { AgentResult, ToolEnv } from "@/lib/tools/types";
+import type { AgentResult, ToolEnv, Upload } from "@/lib/tools/types";
 import { createPlan, titleFromTask } from "./planner";
 import type { PlanStep, RunEvent, RunRequest } from "./types";
 
@@ -40,6 +40,8 @@ export async function runOrchestration(
   request: RunRequest,
   emit: (event: RunEvent) => void,
   signal?: AbortSignal,
+  /** The attached file, already parsed and size-checked by the API route. */
+  upload?: Upload,
 ): Promise<void> {
   const startedAt = Date.now();
   const send = (event: EventInput) => emit({ ...event, at: Date.now() } as RunEvent);
@@ -58,7 +60,7 @@ export async function runOrchestration(
   // 1. Understand the task and decide who is needed. (A live model call takes its own time.)
   if (!llm.live || request.agents?.length) await pause(pace.plan);
   const history = request.history ?? [];
-  const plan = await createPlan(task, llm, request.agents, history);
+  const plan = await createPlan(task, llm, request.agents, history, upload ? { name: upload.name, columns: upload.columns } : undefined);
   send({ type: "plan_created", plan });
 
   // The AI planner's objective reads better as a heading than a raw follow-up such as "make it shorter".
@@ -84,7 +86,7 @@ export async function runOrchestration(
   for (const step of plan.steps) {
     const info = AGENT_BY_ID[step.agentId];
     const allowedTools = new Set(info.tools.map((tool) => tool.name));
-    const env: ToolEnv = { task, instruction: step.instruction, previous: results, history, llm };
+    const env: ToolEnv = { task, instruction: step.instruction, previous: results, history, upload, llm };
 
     const ctx: AgentContext = {
       task,
@@ -92,6 +94,7 @@ export async function runOrchestration(
       instruction: step.instruction,
       previous: results,
       live: llm.live,
+      upload: upload ? { name: upload.name, totalRows: upload.totalRows } : undefined,
       async callTool<T>(name: string, input: Record<string, unknown> = {}): Promise<T> {
         const tool = TOOLS[name];
         if (!tool || !allowedTools.has(name)) {

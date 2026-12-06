@@ -4,8 +4,8 @@ import { useMemo, useState } from "react";
 import { AGENT_BY_ID, NEWUS, shortRole } from "@/lib/agents/catalog";
 import type { RunRecord } from "@/lib/orchestrator/types";
 import { buildRunView, formatClock, formatDuration, type RunView, type StepView } from "@/lib/orchestrator/view";
-import { Avatar, type CharacterId } from "./characters";
-import { CheckIcon, CopyIcon } from "./icons";
+import { Avatar, type CharacterId, type Expression } from "./characters";
+import { CheckIcon, ClipIcon, CopyIcon } from "./icons";
 import { Markdown } from "./markdown";
 import { Badge, ORIGIN_TONE, OriginBadge } from "./ui";
 
@@ -49,6 +49,7 @@ function Bubble({
   role,
   color,
   lively,
+  expression,
   aside,
   children,
 }: {
@@ -57,12 +58,13 @@ function Bubble({
   role: string;
   color: string;
   lively?: boolean;
+  expression?: Expression;
   aside?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <div className="animate-rise flex gap-3">
-      <Avatar who={who} color={color} lively={lively} className="size-12 sm:size-14" />
+      <Avatar who={who} color={color} lively={lively} expression={expression} className="size-12 sm:size-14" />
       <div
         className="min-w-0 flex-1 rounded-2xl rounded-tl-md border bg-ink-900/70 px-4 py-3"
         style={{ borderColor: `color-mix(in srgb, ${color} 32%, var(--color-line))` }}
@@ -93,6 +95,7 @@ function AgentBubble({ step, soloAnswer }: { step: StepView; soloAnswer: boolean
       role={shortRole(agent)}
       color={agent.accent}
       lively={working}
+      expression={working ? "thinking" : step.status === "failed" ? "worried" : "happy"}
       aside={
         <>
           {step.attempts > 1 ? <Badge tone="warn">{step.attempts} attempts</Badge> : null}
@@ -185,6 +188,12 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
       {/* The user's message */}
       <div className="animate-rise flex justify-end">
         <div className="max-w-[85%] rounded-2xl rounded-tr-md border border-iris/30 bg-iris/10 px-4 py-2.5">
+          {run.fileName ? (
+            <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-cyan-200">
+              <ClipIcon className="size-3.5" />
+              <span className="truncate">{run.fileName}</span>
+            </p>
+          ) : null}
           <p className="whitespace-pre-wrap break-words text-sm leading-6 text-snow">{run.task}</p>
           <p className="mt-1 text-right font-mono text-[0.65rem] text-fog">{formatClock(run.startedAt)}</p>
         </div>
@@ -192,7 +201,7 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
 
       {/* NEWUS: thinking, answering directly, or handing the work to the team */}
       {direct ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} aside={answerTools}>
+        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} expression="happy" aside={answerTools}>
           <Markdown source={run.output ?? ""} />
         </Bubble>
       ) : view.plan ? (
@@ -210,7 +219,7 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
           </ul>
         </Bubble>
       ) : run.status === "running" ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} lively>
+        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} lively expression="thinking">
           <p className="text-sm leading-6 text-mist">
             Reading your message <TypingDots />
           </p>
@@ -224,7 +233,7 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
 
       {/* NEWUS: the combined answer, or what went wrong */}
       {!direct && run.output ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} aside={answerTools}>
+        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} expression="happy" aside={answerTools}>
           <p className="mb-3 text-sm leading-6 text-mist">
             {solo ? `Here's what ${AGENT_BY_ID[view.steps[0].agentId].persona.name} came back with.` : "Here's everything put together."}
           </p>
@@ -242,7 +251,7 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
           <p className="text-sm leading-6 text-fog">You stopped this before the team finished.</p>
         </Bubble>
       ) : run.status === "failed" ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent}>
+        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} expression="worried">
           <p className="text-sm leading-6 text-rose-200">{run.error ?? "Something went wrong and no answer was produced."}</p>
         </Bubble>
       ) : null}
