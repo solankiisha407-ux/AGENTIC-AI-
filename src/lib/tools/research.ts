@@ -65,7 +65,7 @@ export const summariseFindings: ToolImpl = async (input, env) => {
 
   const result = matches.length
     ? await env.llm.complete({
-        system: `You are a research assistant. Write a briefing that answers the task using only the supplied notes. Do not add facts that are not in the notes. ${FORMAT_RULES}`,
+        system: `You are a research assistant. Write a briefing that directly answers the task. Use the supplied notes where they are relevant, and add well-established general knowledge where the notes do not cover the question. Do not invent statistics, dates, quotes or citations, and say so plainly when something is uncertain. ${FORMAT_RULES}`,
         prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}\n\nNotes:\n${JSON.stringify(matches, null, 2)}`,
         mockResponse,
       })
@@ -84,7 +84,7 @@ export const summariseFindings: ToolImpl = async (input, env) => {
   let summary: string;
   if (!result.simulated) {
     summary = matches.length
-      ? `${result.model} condensed ${matches.length} notes into a briefing`
+      ? `${result.model} wrote a briefing using ${matches.length} matched ${matches.length === 1 ? "note" : "notes"} and its general knowledge`
       : `${result.model} wrote a briefing from general knowledge (no notes matched)`;
   } else if (result.fallbackReason) {
     summary = `Model call failed (${result.fallbackReason}); used the template instead`;

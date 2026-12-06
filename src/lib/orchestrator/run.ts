@@ -50,7 +50,7 @@ export async function runOrchestration(
     if (signal?.aborted) throw new Error("Run cancelled.");
   };
 
-  const llm = getProvider();
+  const llm = await getProvider();
   const task = request.task.trim();
   const title = titleFromTask(task);
 

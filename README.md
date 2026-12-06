@@ -51,7 +51,7 @@ On Vercel, add the same variable under **Project → Settings → Environment Va
 | Variable | Purpose |
 | --- | --- |
 | `NEWUS_LLM_PROVIDER` | `auto` (default), `groq`, `openrouter` or `mock`. `auto` uses whichever key is set. |
-| `GROQ_API_KEY` | Free Groq key. Default model: `llama-3.3-70b-versatile`. |
+| `GROQ_API_KEY` | Free Groq key. Prefers `llama-3.3-70b-versatile`; if the key cannot use it, the app asks Groq which models are available and picks one. |
 | `OPENROUTER_API_KEY` | Free OpenRouter key. Default model: `openrouter/free`. |
 | `NEWUS_LLM_MODEL` | Optional model override. |
 

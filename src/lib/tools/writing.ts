@@ -90,7 +90,7 @@ export const draftDocument: ToolImpl = async (input, env) => {
       findings ? `Findings from other agents:\n${findings}` : "No findings were supplied by other agents.",
     ].join("\n"),
     mockResponse: lines.join("\n"),
-    maxTokens: 1100,
+    maxTokens: 2000,
   });
 
   const data: Draft = {

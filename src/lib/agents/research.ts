@@ -34,7 +34,7 @@ export const runResearchAgent: AgentRunner = async (ctx) => {
   if (briefing.origin !== "ai") {
     source = "> Source: the offline notes library bundled with this project. No AI model was used.";
   } else if (notes.length) {
-    source = `> Source: the offline notes library bundled with this project, condensed by ${briefing.model}.`;
+    source = `> Source: the offline notes library bundled with this project, plus general knowledge of the AI model (${briefing.model}). The model's additions were not checked against external sources, so verify important facts.`;
   } else {
     source = `> Source: general knowledge of the AI model (${briefing.model}). It was not checked against external sources, so verify important facts before relying on them.`;
   }

@@ -105,7 +105,7 @@ async function selectWithModel(
       `Task: ${task}`,
     ].join("\n"),
     mockResponse: "",
-    maxTokens: 500,
+    maxTokens: 1200,
     temperature: 0.1,
   });
 
