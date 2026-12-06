@@ -11,6 +11,7 @@ import {
   type RunRecord,
 } from "@/lib/orchestrator/types";
 import { parseCsv } from "@/lib/tools/csv-parse";
+import { readWorkbook, WorkbookError } from "@/lib/tools/xlsx-read";
 import { createLocalStore } from "@/lib/store/local-store";
 
 export interface Settings {
@@ -33,6 +34,8 @@ export interface Attachment {
   text: string;
   rows: number;
   columns: number;
+  /** For a workbook with several sheets: which one was read. */
+  sheet?: string;
 }
 
 const DEFAULT_SETTINGS: Settings = { simulateFailure: false, pace: "normal" };
@@ -147,27 +150,41 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   const thread = useMemo(() => chats.find((chat) => chat.id === activeChatId)?.runs ?? NO_RUNS, [chats, activeChatId]);
 
   const attach = useCallback(async (file: File): Promise<string | null> => {
-    if (/\.(xlsx?|xlsm|ods|numbers)$/i.test(file.name)) {
-      return "Excel files can't be read yet. In Excel choose File → Save As → CSV, then attach the CSV file.";
+    const isWorkbook = /\.(xlsx|xlsm)$/i.test(file.name);
+    if (/\.xls$/i.test(file.name)) {
+      return "Old .xls workbooks can't be read. In Excel choose File → Save As → Excel Workbook (.xlsx), then attach that.";
     }
-    if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
-      return "Only CSV files can be attached (.csv, .tsv or .txt with columns).";
+    if (!isWorkbook && !/\.(csv|tsv|txt)$/i.test(file.name)) {
+      return "Attach an Excel workbook (.xlsx) or a CSV file (.csv, .tsv, or .txt with columns).";
     }
-    if (file.size > FILE_LIMITS.chars) {
-      return "That file is too large. The limit is about 1 MB; try a smaller extract.";
+    if (file.size > (isWorkbook ? FILE_LIMITS.workbookBytes : FILE_LIMITS.chars)) {
+      return `That file is too large. The limit is about ${isWorkbook ? "5 MB for Excel files" : "1 MB for CSV files"}; try a smaller extract.`;
     }
+
     let text: string;
+    let sheet: string | undefined;
     try {
-      text = await file.text();
-    } catch {
-      return "The file could not be read.";
+      if (isWorkbook) {
+        // The workbook is opened here in the browser; only the chosen sheet's rows are sent on.
+        const result = await readWorkbook(await file.arrayBuffer(), FILE_LIMITS.rows);
+        text = result.csv;
+        sheet = result.sheetCount > 1 ? `sheet “${result.sheetName}”, 1 of ${result.sheetCount}` : undefined;
+      } else {
+        text = await file.text();
+      }
+    } catch (error) {
+      return error instanceof WorkbookError ? error.message : "The file could not be read. It may be damaged or password-protected.";
+    }
+
+    if (text.length > FILE_LIMITS.chars) {
+      return "That sheet has too much data to send. Try a smaller extract, with fewer rows or columns.";
     }
     const rows = parseCsv(text);
     const columns = Object.keys(rows[0] ?? {}).length;
     if (rows.length === 0 || columns === 0) {
       return "No rows were found. The file needs a header row followed by data rows.";
     }
-    const next: Attachment = { name: file.name, text, rows: rows.length, columns };
+    const next: Attachment = { name: file.name, text, rows: rows.length, columns, sheet };
     attachmentRef.current = next;
     setAttachment(next);
     return null;

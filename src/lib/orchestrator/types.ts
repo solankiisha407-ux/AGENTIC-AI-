@@ -96,13 +96,13 @@ export function formatHistory(history: HistoryTurn[]): string {
   return history.map((turn) => `User: ${turn.task}\nNEWUS: ${turn.reply}`).join("\n\n");
 }
 
-/** A file the user attached, sent as text. Only CSV-style files are supported. */
+/** A file the user attached, sent as CSV text. Excel workbooks are converted to CSV in the browser first. */
 export interface AttachedFile {
   name: string;
   text: string;
 }
 
-export const FILE_LIMITS = { chars: 1_000_000, rows: 5000, columns: 40, nameChars: 120 } as const;
+export const FILE_LIMITS = { chars: 1_000_000, workbookBytes: 5_000_000, rows: 5000, columns: 40, nameChars: 120 } as const;
 
 export interface RunRequest {
   task: string;

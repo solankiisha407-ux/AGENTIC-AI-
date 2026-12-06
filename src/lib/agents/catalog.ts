@@ -74,12 +74,12 @@ export const AGENTS: AgentInfo[] = [
     name: "Data Analyst Agent",
     role: "Turns tabular data into statistics and trends",
     description:
-      "Analyses a CSV file you attach, or the built-in sales sample. Works out what each column holds, calculates statistics, and looks for trends, category splits and relationships.",
-    capabilities: ["Your own CSV files", "Descriptive statistics", "Trend detection", "Group comparison"],
+      "Analyses an Excel or CSV file you attach, or the built-in sales sample. Works out what each column holds, calculates statistics, and looks for trends, category splits and relationships.",
+    capabilities: ["Your own Excel and CSV files", "Descriptive statistics", "Trend detection", "Group comparison"],
     tools: [
       {
         name: "load_dataset",
-        description: "Reads the attached CSV file, or the fictional sales sample when no file is attached.",
+        description: "Reads the attached Excel or CSV file, or the fictional sales sample when no file is attached.",
         kind: "computed",
       },
       {

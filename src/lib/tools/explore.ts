@@ -97,9 +97,15 @@ export const profileColumns: ToolImpl = async (input) => {
 
 /** Columns that are numbers but not measurements: ids, codes, years, phone numbers. */
 const IDENTIFIER = /(^|[^a-z])(id|no|num|number|code|zip|pin|pincode|phone|mobile|year|sku)([^a-z]|$)/i;
-/** Money columns make the best headline figure; quantities come second. */
-const MONEY_HINT = /revenue|sales|amount|total|value|profit|income|spend|cost|price|salary|turnover|gmv/i;
-const QUANTITY_HINT = /qty|quantity|units|orders|count|score|volume/i;
+/**
+ * Which numeric column is the headline figure, best first: money that was earned,
+ * then other money (a unit price is a poor thing to total), then quantities.
+ */
+const MEASURE_RANK = [
+  /revenue|sales|amount|turnover|gmv|income|profit|total|value/i,
+  /spend|cost|expense|salary|budget|price|rate|fee/i,
+  /qty|quantity|units|orders|count|score|volume/i,
+];
 
 export const isIdentifier = (name: string) => IDENTIFIER.test(name);
 
@@ -108,9 +114,10 @@ function chooseMeasure(rows: Row[], profiles: ColumnProfile[]): string | null {
     (profile) => profile.type === "number" && !IDENTIFIER.test(profile.name) && profile.distinct > 1,
   );
   if (candidates.length === 0) return null;
-  const hinted =
-    candidates.find((profile) => MONEY_HINT.test(profile.name)) ?? candidates.find((profile) => QUANTITY_HINT.test(profile.name));
-  if (hinted) return hinted.name;
+  for (const pattern of MEASURE_RANK) {
+    const hinted = candidates.find((profile) => pattern.test(profile.name));
+    if (hinted) return hinted.name;
+  }
 
   // Otherwise the column with the largest total is usually the headline figure.
   const total = (name: string) =>
@@ -169,7 +176,8 @@ export const findPatterns: ToolImpl = async (input) => {
     // 1. The measure split by category: text columns with a manageable number of values (up to two of them).
     const categories = profiles
       .filter((p) => p.type === "text" && p.distinct >= 2 && p.distinct <= 25 && p.distinct <= rows.length / 2)
-      .sort((a, b) => a.distinct - b.distinct)
+      // Real categories (three or more values) come before yes/no flags; then fewest values first.
+      .sort((a, b) => Number(a.distinct < 3) - Number(b.distinct < 3) || a.distinct - b.distinct)
       .slice(0, 2);
     for (const category of categories) {
       const groups = new Map<string, { total: number; count: number }>();

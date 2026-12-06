@@ -227,7 +227,7 @@ export function WorkspaceScreen() {
             <input
               ref={fileInput}
               type="file"
-              accept=".csv,.tsv,.txt,text/csv"
+              accept=".xlsx,.xlsm,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
@@ -244,6 +244,7 @@ export function WorkspaceScreen() {
                   <span className="truncate font-medium">{attachment.name}</span>
                   <span className="shrink-0 text-cyan-200/70">
                     {attachment.rows.toLocaleString()} rows × {attachment.columns} columns
+                    {attachment.sheet ? ` · ${attachment.sheet}` : ""}
                   </span>
                   <button
                     type="button"
@@ -274,8 +275,8 @@ export function WorkspaceScreen() {
                 type="button"
                 onClick={() => fileInput.current?.click()}
                 disabled={isRunning}
-                aria-label="Attach a CSV file"
-                title="Attach a CSV file for Digit to analyse"
+                aria-label="Attach an Excel or CSV file"
+                title="Attach an Excel or CSV file for Digit to analyse"
                 className="mb-1 grid size-10 shrink-0 place-items-center rounded-full border border-line text-mist transition hover:border-aqua/60 hover:text-snow disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ClipIcon className="size-[1.1rem]" />
@@ -300,7 +301,7 @@ export function WorkspaceScreen() {
                     ? "Ask about this file, e.g. What are the main trends?"
                     : turns.length
                       ? "Reply, ask a follow-up, or give a new task"
-                      : "Say hi, ask a question, give a task, or attach a CSV file"
+                      : "Say hi, ask a question, give a task, or attach an Excel or CSV file"
                 }
                 className="block max-h-48 min-h-12 w-full resize-none bg-transparent py-1 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
               />
