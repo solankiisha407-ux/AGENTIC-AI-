@@ -78,7 +78,7 @@ const STEP_CAPTION: Record<StepView["status"], string> = {
   failed: "Failed",
 };
 
-function statusLine(view: RunView): string {
+export function statusLine(view: RunView): string {
   switch (view.phase) {
     case "idle":
       return "Waiting for a task";
@@ -269,16 +269,26 @@ export function Timeline({ run }: { run: RunRecord | null }) {
 }
 
 /* ------------------------------------------------------------------ */
-/* Final output                                                        */
+/* Output: the combined response, plus a tab for each agent's own work */
 /* ------------------------------------------------------------------ */
+
+const FINAL_TAB = "final";
 
 export function OutputPanel({ run, view }: { run: RunRecord | null; view: RunView }) {
   const [copied, setCopied] = useState(false);
+  const [tab, setTab] = useState(FINAL_TAB);
+
+  const contributions = view.steps.filter((step) => step.output);
+  const showTabs = view.steps.length > 1 && contributions.length > 0;
+  const agentStep = showTabs ? contributions.find((step) => step.id === tab) : undefined;
+
+  const text = agentStep ? agentStep.output : run?.output;
+  const origin = agentStep ? (agentStep.origin ?? "computed") : view.origin;
 
   const copy = async () => {
-    if (!run?.output) return;
+    if (!text) return;
     try {
-      await navigator.clipboard.writeText(run.output);
+      await navigator.clipboard.writeText(text);
       setCopied(true);
       setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -286,24 +296,53 @@ export function OutputPanel({ run, view }: { run: RunRecord | null; view: RunVie
     }
   };
 
+  const tabButton = (id: string, label: string, accent?: string) => {
+    const selected = (agentStep?.id ?? FINAL_TAB) === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        role="tab"
+        aria-selected={selected}
+        onClick={() => setTab(id)}
+        className={`flex items-center gap-2 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium transition ${
+          selected ? "border-line bg-ink-700 text-snow" : "border-transparent text-fog hover:text-snow"
+        }`}
+      >
+        {accent ? <span className="size-2 rounded-full" style={{ backgroundColor: accent }} aria-hidden="true" /> : null}
+        {label}
+      </button>
+    );
+  };
+
   return (
     <Panel>
-      <PanelHeader title="Final output" hint="The combined response from every agent that ran">
+      <PanelHeader
+        title={agentStep ? `${AGENT_BY_ID[agentStep.agentId].name}: its own output` : "Final output"}
+        hint={agentStep ? "What this one agent handed back to the orchestrator" : "The combined response from every agent that ran"}
+      >
         <div className="flex items-center gap-2">
-          {run?.output ? (
-            <Badge tone={ORIGIN_TONE[view.origin]}>{OUTPUT_LABEL[view.origin]}</Badge>
-          ) : null}
-          <button type="button" onClick={copy} disabled={!run?.output} className={buttonClasses.secondary}>
+          {text ? <Badge tone={ORIGIN_TONE[origin]}>{OUTPUT_LABEL[origin]}</Badge> : null}
+          <button type="button" onClick={copy} disabled={!text} className={buttonClasses.secondary}>
             {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}
             {copied ? "Copied" : "Copy"}
           </button>
         </div>
       </PanelHeader>
 
-      <div className="px-5 py-6">
-        {run?.output ? (
-          <div className="animate-rise">
-            <Markdown source={run.output} />
+      {showTabs ? (
+        <div role="tablist" aria-label="Choose which output to read" className="flex gap-1 overflow-x-auto border-b border-line px-4 py-2.5">
+          {tabButton(FINAL_TAB, "Combined response")}
+          {contributions.map((step) =>
+            tabButton(step.id, AGENT_BY_ID[step.agentId].name.replace(" Agent", ""), AGENT_BY_ID[step.agentId].accent),
+          )}
+        </div>
+      ) : null}
+
+      <div className="px-5 py-6" role={showTabs ? "tabpanel" : undefined}>
+        {text ? (
+          <div key={agentStep?.id ?? FINAL_TAB} className="animate-rise">
+            <Markdown source={text} />
           </div>
         ) : run?.status === "running" ? (
           <div className="space-y-3" role="status" aria-label="Agents are working">
@@ -312,7 +351,10 @@ export function OutputPanel({ run, view }: { run: RunRecord | null; view: RunVie
                 <div className="animate-sweep absolute inset-y-0 w-1/3 bg-white/10 blur-sm" />
               </div>
             ))}
-            <p className="pt-2 text-sm text-fog">Agents are working. The response appears when the last one finishes.</p>
+            <p className="pt-2 text-sm text-fog">
+              Agents are working. The combined response appears when the last one finishes
+              {showTabs ? "; finished agents can already be read in the tabs above." : "."}
+            </p>
           </div>
         ) : run?.status === "failed" ? (
           <p className="text-sm leading-6 text-rose-200">{run.error ?? "The run failed before producing a response."}</p>

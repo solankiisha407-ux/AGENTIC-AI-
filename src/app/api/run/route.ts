@@ -1,5 +1,6 @@
 import { runOrchestration } from "@/lib/orchestrator/run";
-import type { RunEvent, RunRequest } from "@/lib/orchestrator/types";
+import { AGENT_BY_ID } from "@/lib/agents/catalog";
+import type { AgentId, RunEvent, RunRequest } from "@/lib/orchestrator/types";
 
 const MAX_TASK_LENGTH = 2000;
 
@@ -19,6 +20,11 @@ export async function POST(request: Request) {
     return Response.json({ error: `Tasks are limited to ${MAX_TASK_LENGTH} characters.` }, { status: 400 });
   }
 
+  // Keep only known agent ids, without duplicates.
+  const agents = Array.isArray(body?.agents)
+    ? [...new Set(body.agents.filter((id): id is AgentId => typeof id === "string" && Object.hasOwn(AGENT_BY_ID, id)))]
+    : [];
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -34,7 +40,7 @@ export async function POST(request: Request) {
 
       try {
         await runOrchestration(
-          { task, simulateFailure: body?.simulateFailure === true, pace: body?.pace === "fast" ? "fast" : "normal" },
+          { task, simulateFailure: body?.simulateFailure === true, pace: body?.pace === "fast" ? "fast" : "normal", agents },
           emit,
           request.signal,
         );

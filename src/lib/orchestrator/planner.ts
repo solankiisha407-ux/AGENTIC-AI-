@@ -166,7 +166,13 @@ function finalisePlan(
   };
 }
 
-export async function createPlan(task: string, llm: LLMProvider): Promise<Plan> {
+export async function createPlan(task: string, llm: LLMProvider, chosen: AgentId[] = []): Promise<Plan> {
+  // The user picked the agents by hand: respect that, and only apply the safety rules.
+  if (chosen.length) {
+    const selected = new Map<AgentId, Selection>(chosen.map((agentId) => [agentId, { reason: "Chosen by you." }]));
+    return finalisePlan(task, selected, "chosen by you", []);
+  }
+
   if (llm.live) {
     const attempt = await selectWithModel(task, llm);
     if (!("error" in attempt)) {

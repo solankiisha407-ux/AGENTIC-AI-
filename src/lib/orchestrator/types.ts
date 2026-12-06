@@ -79,4 +79,6 @@ export interface RunRequest {
   /** Demo switch: make the first tool call fail once to show the retry path. */
   simulateFailure?: boolean;
   pace?: "fast" | "normal";
+  /** Agents the user picked by hand. Empty or missing means the orchestrator decides. */
+  agents?: AgentId[];
 }

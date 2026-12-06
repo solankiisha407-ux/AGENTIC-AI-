@@ -142,7 +142,7 @@ export function ExecutionScreen() {
             <StepCard key={step.id} step={step} index={index} />
           ))}
 
-          <OutputPanel run={viewed} view={view} />
+          <OutputPanel key={viewed.id} run={viewed} view={view} />
         </div>
       )}
     </>

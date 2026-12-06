@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ProviderStatus } from "@/lib/llm";
-import type { RunEvent, RunRecord } from "@/lib/orchestrator/types";
+import type { AgentId, RunEvent, RunRecord } from "@/lib/orchestrator/types";
 import { createLocalStore } from "@/lib/store/local-store";
 
 export interface Settings {
@@ -26,7 +26,8 @@ interface RunContextValue {
   history: RunRecord[];
   draft: string;
   setDraft(value: string): void;
-  start(task: string): void;
+  /** Starts a run. Pass agents to choose them by hand; leave empty to let the orchestrator decide. */
+  start(task: string, agents?: AgentId[]): void;
   stop(): void;
   openRun(id: string | null): void;
   clearHistory(): void;
@@ -88,7 +89,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   );
   const settings = useMemo<Settings>(() => ({ ...DEFAULT_SETTINGS, ...storedSettings }), [storedSettings]);
 
-  const start = useCallback(async (rawTask: string) => {
+  const start = useCallback(async (rawTask: string, agents: AgentId[] = []) => {
     const task = rawTask.trim();
     if (!task || abortRef.current) return;
 
@@ -111,7 +112,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       const response = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, simulateFailure: options.simulateFailure, pace: options.pace }),
+        body: JSON.stringify({ task, simulateFailure: options.simulateFailure, pace: options.pace, agents }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {

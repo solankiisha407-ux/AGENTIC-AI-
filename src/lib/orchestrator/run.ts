@@ -56,9 +56,9 @@ export async function runOrchestration(
 
   send({ type: "run_started", runId: crypto.randomUUID(), task, mode: llm.live ? "live" : "mock", provider: llm.model ? `${llm.label} · ${llm.model}` : llm.label });
 
-  // 1. Understand the task and decide who is needed. (A live model takes its own time.)
-  if (!llm.live) await pause(pace.plan);
-  const plan = await createPlan(task, llm);
+  // 1. Understand the task and decide who is needed. (A live model call takes its own time.)
+  if (!llm.live || request.agents?.length) await pause(pace.plan);
+  const plan = await createPlan(task, llm, request.agents);
   send({ type: "plan_created", plan });
 
   const results: AgentResult[] = [];

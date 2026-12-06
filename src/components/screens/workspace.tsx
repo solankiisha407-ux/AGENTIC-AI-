@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { SAMPLE_TASKS } from "@/lib/agents/catalog";
+import type { AgentId } from "@/lib/orchestrator/types";
 import { buildRunView } from "@/lib/orchestrator/view";
 import { ArrowIcon, StopIcon } from "../icons";
-import { OutputPanel, RelayTrack, Timeline } from "../run-panels";
+import { OutputPanel, Timeline } from "../run-panels";
 import { useRun } from "../run-provider";
+import { TeamBoard } from "../team-board";
 import { buttonClasses, PageHeader, Panel } from "../ui";
 
 const MAX_LENGTH = 2000;
@@ -14,11 +16,18 @@ export function WorkspaceScreen() {
   const { current, isRunning, draft, setDraft, start, stop, provider } = useRun();
   const live = provider?.active.live ?? false;
   const view = useMemo(() => buildRunView(current), [current]);
-  const canSubmit = draft.trim().length >= 3 && !isRunning;
+  // "Choose agents" mode: the user ticks who works on the task instead of the orchestrator deciding.
+  const [manual, setManual] = useState(false);
+  const [picked, setPicked] = useState<AgentId[]>([]);
+  const needsPick = manual && picked.length === 0;
+  const canSubmit = draft.trim().length >= 3 && !isRunning && !needsPick;
 
   const submit = () => {
-    if (canSubmit) start(draft);
+    if (canSubmit) start(draft, manual ? picked : []);
   };
+
+  const togglePick = (agentId: AgentId) =>
+    setPicked((current) => (current.includes(agentId) ? current.filter((id) => id !== agentId) : [...current, agentId]));
 
   return (
     <>
@@ -84,7 +93,11 @@ export function WorkspaceScreen() {
                   files; written text is simulated.{" "}
                 </>
               )}
-              <span className="hidden sm:inline">Ctrl + Enter to run.</span>
+              {needsPick ? (
+                <span className="font-medium text-amber-200">Tick at least one agent below, or switch back to Auto.</span>
+              ) : (
+                <span className="hidden sm:inline">Ctrl + Enter to run.</span>
+              )}
             </p>
             {isRunning ? (
               <button type="button" onClick={stop} className={buttonClasses.danger}>
@@ -101,10 +114,21 @@ export function WorkspaceScreen() {
         </form>
       </Panel>
 
+      <div className="mt-6">
+        <TeamBoard
+          run={current}
+          view={view}
+          manual={manual}
+          picked={picked}
+          locked={isRunning}
+          onManualChange={setManual}
+          onToggle={togglePick}
+        />
+      </div>
+
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-6">
-          <RelayTrack run={current} view={view} />
-          <OutputPanel run={current} view={view} />
+          <OutputPanel key={current?.id ?? "none"} run={current} view={view} />
         </div>
         <div className="lg:sticky lg:top-8 lg:self-start">
           <Timeline run={current} />
