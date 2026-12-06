@@ -19,7 +19,11 @@ export interface PlanStep {
 export interface Plan {
   objective: string;
   reasoning: string;
+  /** Empty when the orchestrator answers by itself (see directReply). */
   steps: PlanStep[];
+  /** Set for greetings, small talk and questions about NEWUS: the orchestrator's own answer. */
+  directReply?: string;
+  directOrigin?: Origin;
 }
 
 interface EventBase {
@@ -55,7 +59,7 @@ export type RunEvent = EventBase &
         durationMs: number;
       }
     | { type: "agent_failed"; stepId: string; agentId: AgentId; error: string }
-    | { type: "run_completed"; status: "completed" | "partial"; output: string; durationMs: number }
+    | { type: "run_completed"; status: "completed" | "partial"; output: string; durationMs: number; origin?: Origin }
     | { type: "run_failed"; error: string }
   );
 
@@ -74,6 +78,20 @@ export interface RunRecord {
   error?: string;
 }
 
+/** One earlier exchange in the conversation, sent by the browser so the server stays stateless. */
+export interface HistoryTurn {
+  task: string;
+  reply: string;
+}
+
+export const HISTORY_LIMITS = { turns: 6, taskChars: 500, replyChars: 1800 } as const;
+
+/** Earlier exchanges written out for a model prompt, oldest first. Empty string when there are none. */
+export function formatHistory(history: HistoryTurn[]): string {
+  if (history.length === 0) return "";
+  return history.map((turn) => `User: ${turn.task}\nNEWUS: ${turn.reply}`).join("\n\n");
+}
+
 export interface RunRequest {
   task: string;
   /** Demo switch: make the first tool call fail once to show the retry path. */
@@ -81,4 +99,6 @@ export interface RunRequest {
   pace?: "fast" | "normal";
   /** Agents the user picked by hand. Empty or missing means the orchestrator decides. */
   agents?: AgentId[];
+  /** Earlier exchanges in this conversation, oldest first. */
+  history?: HistoryTurn[];
 }

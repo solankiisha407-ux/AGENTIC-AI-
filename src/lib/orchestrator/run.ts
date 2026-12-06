@@ -52,14 +52,29 @@ export async function runOrchestration(
 
   const llm = await getProvider();
   const task = request.task.trim();
-  const title = titleFromTask(task);
 
   send({ type: "run_started", runId: crypto.randomUUID(), task, mode: llm.live ? "live" : "mock", provider: llm.model ? `${llm.label} · ${llm.model}` : llm.label });
 
   // 1. Understand the task and decide who is needed. (A live model call takes its own time.)
   if (!llm.live || request.agents?.length) await pause(pace.plan);
-  const plan = await createPlan(task, llm, request.agents);
+  const history = request.history ?? [];
+  const plan = await createPlan(task, llm, request.agents, history);
   send({ type: "plan_created", plan });
+
+  // The AI planner's objective reads better as a heading than a raw follow-up such as "make it shorter".
+  const title = llm.live && plan.objective ? titleFromTask(plan.objective) : titleFromTask(task);
+
+  // Conversation: the orchestrator has already answered, so no agent is called.
+  if (plan.directReply) {
+    send({
+      type: "run_completed",
+      status: "completed",
+      output: plan.directReply,
+      origin: plan.directOrigin,
+      durationMs: Date.now() - startedAt,
+    });
+    return;
+  }
 
   const results: AgentResult[] = [];
   const failed: PlanStep[] = [];
@@ -69,7 +84,7 @@ export async function runOrchestration(
   for (const step of plan.steps) {
     const info = AGENT_BY_ID[step.agentId];
     const allowedTools = new Set(info.tools.map((tool) => tool.name));
-    const env: ToolEnv = { task, instruction: step.instruction, previous: results, llm };
+    const env: ToolEnv = { task, instruction: step.instruction, previous: results, history, llm };
 
     const ctx: AgentContext = {
       task,

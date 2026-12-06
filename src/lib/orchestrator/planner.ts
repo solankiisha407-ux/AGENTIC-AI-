@@ -1,7 +1,7 @@
 import { AGENTS } from "@/lib/agents/catalog";
-import { parseJsonObject } from "@/lib/llm/format";
+import { parseJsonObject, tidyModelMarkdown } from "@/lib/llm/format";
 import type { LLMProvider } from "@/lib/llm/types";
-import type { AgentId, Plan, PlanStep } from "./types";
+import { formatHistory, type AgentId, type HistoryTurn, type Plan, type PlanStep } from "./types";
 
 /**
  * The planner decides which agents a task needs.
@@ -32,6 +32,67 @@ const DEFAULT_INSTRUCTIONS: Record<AgentId, string> = {
   writer: "Draft a structured document from the task and the findings gathered so far.",
   report: "Collect every agent's output and assemble one final report.",
 };
+
+/** Greetings, thanks and questions about NEWUS itself. Checked only on short messages. */
+const SMALL_TALK =
+  /^\W*(h+i+|he+y+|hell+o+|hola|namaste|yo|good (morning|afternoon|evening)|thanks?|thank you|how are you|who are you|what are you|what is your name|what can you (do|answer|help)|what do you do|help)\b/i;
+
+/** True for conversation that is not a task. A greeting followed by real work still counts as a task. */
+function isSmallTalk(task: string): boolean {
+  const text = task.trim();
+  if (text.length > 80 || !SMALL_TALK.test(text)) return false;
+  return !Object.keys(KEYWORDS).some((group) => matches(text, group).length > 0);
+}
+
+/** What NEWUS can and cannot do. Used as the offline reply and as facts for the model. */
+const ABOUT_NEWUS = [
+  "I'm NEWUS, the orchestrator of this workspace. I read what you ask, decide which specialist agents are needed, and combine their work into one answer.",
+  "",
+  "### What I can help with",
+  "- **Answer questions and explain topics**, such as how something works or what a term means.",
+  "- **Analyse the built-in sales dataset**: totals, averages, trends by month and region.",
+  "- **Evaluate the built-in marketing campaigns**: click rate, conversion rate, cost per conversion, return on spend.",
+  "- **Write** summaries, memos and emails based on what the agents find.",
+  "- **Produce a full report** that combines several agents' work.",
+  "- **Follow up** on earlier answers in this conversation, such as “make it shorter” or “write that as an email” (needs the AI model).",
+  "",
+  "### What I can't do yet",
+  "- Search the live internet, so I may not know recent news or prices.",
+  "- Read your own files, or any data outside the built-in samples.",
+  "- Remember anything once you start a new conversation or reload the page.",
+  "",
+  "Try: **Analyse the sales data and write a short memo for management**.",
+].join("\n");
+
+/** A message that only makes sense in the light of an earlier answer. */
+const FOLLOW_UP =
+  /^\W*(make (it|that|this)|rewrite|reword|shorten|shorter|longer|expand|simplify|translate|tell me more|more details?|continue|go on|again|what about|why\??$)|\b(that|above|previous|earlier)\b|\b(make|rewrite|turn|write|explain|summari[sz]e|shorten|translate|expand) (it|that|this)\b|\bthe (first|second|third|last) (point|one|part)\b/i;
+
+function isFollowUp(task: string, history: HistoryTurn[]): boolean {
+  return history.length > 0 && task.trim().length <= 120 && FOLLOW_UP.test(task);
+}
+
+const FOLLOW_UP_NEEDS_MODEL =
+  "I remember our conversation, but working on an earlier answer (rewording, shortening, explaining further) needs the AI model, and it is not available right now. I can still run a fresh task, for example **Analyse the sales data**.";
+
+/** The built-in conversational reply, used in mock mode and when the model is unavailable. */
+function offlineReply(task: string): string {
+  if (/^\W*(thanks?|thank you)\b/i.test(task.trim())) {
+    return "You're welcome. Ask me another question or give me a task whenever you're ready.";
+  }
+  if (/^\W*how are you\b/i.test(task.trim())) {
+    return `Ready to work. ${ABOUT_NEWUS}`;
+  }
+  return `Hi! ${ABOUT_NEWUS}`;
+}
+
+const directPlan = (reply: string, origin: "ai" | "simulated"): Plan => ({
+  objective: "Conversation",
+  reasoning: "This is conversation, not a task, so the orchestrator answered by itself without calling any agent.",
+  steps: [],
+  directReply: reply,
+  directOrigin: origin,
+});
 
 /** Agents always run in this order so that later ones can use earlier results. */
 const ORDER: AgentId[] = ["research", "analyst", "marketing", "writer", "report"];
@@ -81,12 +142,13 @@ function selectByRules(task: string): { selected: Map<AgentId, Selection>; notes
 async function selectWithModel(
   task: string,
   llm: LLMProvider,
-): Promise<{ selected: Map<AgentId, Selection>; objective?: string } | { error: string }> {
+  history: HistoryTurn[],
+): Promise<{ selected: Map<AgentId, Selection>; objective?: string } | { reply: string } | { error: string }> {
   const catalog = AGENTS.map((agent) => `- "${agent.id}": ${agent.name}. ${agent.description}`).join("\n");
 
   const result = await llm.complete({
     system:
-      "You are the orchestrator of a multi-agent workspace. You decide which specialist agents a task needs. Reply with one JSON object and nothing else.",
+      "You are NEWUS, the orchestrator of a multi-agent workspace. You decide which specialist agents a message needs, or answer it yourself when it is only conversation. Reply with one JSON object and nothing else.",
     prompt: [
       "Available agents:",
       catalog,
@@ -99,20 +161,47 @@ async function selectWithModel(
       '- Use "writer" when the user wants prose such as a summary, article or email.',
       '- Use "report" when several agents contribute or the user asks for a report.',
       "",
-      "Reply in exactly this JSON shape:",
+      "Conversation:",
+      "- If the message is a greeting, small talk, thanks, or a question about who you are or what you can do, use no agents and answer it yourself.",
+      '- In that case reply in this JSON shape: {"reply": "your answer", "steps": []}',
+      "- Write the answer as NEWUS: warm, brief (under 110 words), plain sentences. For a list, put each item on its own line starting with '- ' (use \\n for line breaks inside the JSON string).",
+      "- Only state abilities from these facts about yourself:",
+      ABOUT_NEWUS,
+      "",
+      "For a real task, reply in exactly this JSON shape:",
       '{"objective": "one short sentence", "steps": [{"agentId": "research", "instruction": "what this agent should do for this task", "reason": "why it is needed"}]}',
       "",
+      ...(history.length
+        ? [
+            "Follow-ups:",
+            "- The new message may refer to the conversation below (words like it, that, the second point). Use the conversation to work out what the user means.",
+            '- To reword, shorten, lengthen, translate or reformat an earlier answer, use the "writer" agent alone.',
+            '- To explain part of an earlier answer in more depth, use the "research" agent alone.',
+            "- Agents can read the conversation, but write each instruction so that it is complete by itself: say what the words it or that stand for.",
+            "- A short question about the conversation itself (for example what was asked earlier) you may answer yourself with the reply shape.",
+            "",
+            "Conversation so far (oldest first):",
+            formatHistory(history),
+            "",
+          ]
+        : []),
       `Task: ${task}`,
     ].join("\n"),
     mockResponse: "",
-    maxTokens: 1200,
+    maxTokens: 1400,
     temperature: 0.1,
   });
 
   if (result.simulated) return { error: result.fallbackReason ?? "the model was unavailable" };
 
-  const parsed = parseJsonObject(result.text) as { objective?: unknown; steps?: unknown } | null;
-  if (!parsed || !Array.isArray(parsed.steps)) return { error: "the model's reply was not valid JSON" };
+  const parsed = parseJsonObject(result.text) as { objective?: unknown; steps?: unknown; reply?: unknown } | null;
+  if (!parsed) return { error: "the model's reply was not valid JSON" };
+
+  const noSteps = !Array.isArray(parsed.steps) || parsed.steps.length === 0;
+  if (noSteps && typeof parsed.reply === "string" && parsed.reply.trim()) {
+    return { reply: tidyModelMarkdown(parsed.reply) };
+  }
+  if (!Array.isArray(parsed.steps)) return { error: "the model's reply was not valid JSON" };
 
   const selected = new Map<AgentId, Selection>();
   for (const raw of parsed.steps as { agentId?: unknown; instruction?: unknown; reason?: unknown }[]) {
@@ -138,9 +227,12 @@ function finalisePlan(
   headline: string,
   notes: string[],
   objective?: string,
+  /** True when the writer can work from earlier answers in the conversation instead of new findings. */
+  writerHasConversation = false,
 ): Plan {
   const hasMaterial = selected.has("research") || selected.has("analyst") || selected.has("marketing");
-  if (!hasMaterial) {
+  const writerAlone = writerHasConversation && selected.has("writer") && !selected.has("report");
+  if (!hasMaterial && !writerAlone) {
     selected.set("research", { reason: "The writing and reporting agents need source material to work from." });
     notes.push("Research was added because no agent would otherwise supply findings.");
   }
@@ -166,7 +258,12 @@ function finalisePlan(
   };
 }
 
-export async function createPlan(task: string, llm: LLMProvider, chosen: AgentId[] = []): Promise<Plan> {
+export async function createPlan(
+  task: string,
+  llm: LLMProvider,
+  chosen: AgentId[] = [],
+  history: HistoryTurn[] = [],
+): Promise<Plan> {
   // The user picked the agents by hand: respect that, and only apply the safety rules.
   if (chosen.length) {
     const selected = new Map<AgentId, Selection>(chosen.map((agentId) => [agentId, { reason: "Chosen by you." }]));
@@ -174,10 +271,20 @@ export async function createPlan(task: string, llm: LLMProvider, chosen: AgentId
   }
 
   if (llm.live) {
-    const attempt = await selectWithModel(task, llm);
+    const attempt = await selectWithModel(task, llm, history);
+    if ("reply" in attempt) return directPlan(attempt.reply, "ai");
     if (!("error" in attempt)) {
-      return finalisePlan(task, attempt.selected, `with the AI planner (${llm.label}, ${llm.model})`, [], attempt.objective);
+      return finalisePlan(
+        task,
+        attempt.selected,
+        `with the AI planner (${llm.label}, ${llm.model})`,
+        history.length ? [`It read ${history.length} earlier ${history.length === 1 ? "message" : "messages"} from this conversation.`] : [],
+        attempt.objective,
+        history.length > 0,
+      );
     }
+    if (isSmallTalk(task)) return directPlan(offlineReply(task), "simulated");
+    if (isFollowUp(task, history)) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
     const rules = selectByRules(task);
     return finalisePlan(task, rules.selected, "using keyword rules", [
       `The AI planner could not be used (${attempt.error}), so keyword rules decided.`,
@@ -185,6 +292,8 @@ export async function createPlan(task: string, llm: LLMProvider, chosen: AgentId
     ]);
   }
 
+  if (isSmallTalk(task)) return directPlan(offlineReply(task), "simulated");
+  if (isFollowUp(task, history)) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
   const rules = selectByRules(task);
   return finalisePlan(task, rules.selected, "using keyword rules (mock planner)", rules.notes);
 }

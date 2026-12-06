@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ProviderStatus } from "@/lib/llm";
-import type { AgentId, RunEvent, RunRecord } from "@/lib/orchestrator/types";
+import { HISTORY_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRecord } from "@/lib/orchestrator/types";
 import { createLocalStore } from "@/lib/store/local-store";
 
 export interface Settings {
@@ -29,6 +29,10 @@ interface RunContextValue {
   /** Starts a run. Pass agents to choose them by hand; leave empty to let the orchestrator decide. */
   start(task: string, agents?: AgentId[]): void;
   stop(): void;
+  /** Finished exchanges of the current conversation, oldest first. This is what NEWUS remembers. */
+  thread: RunRecord[];
+  /** Forgets the conversation and clears the workspace. */
+  newConversation(): void;
   openRun(id: string | null): void;
   clearHistory(): void;
   settings: Settings;
@@ -63,6 +67,9 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+  // The conversation lives in the browser only. The ref is what start() reads; the state is what screens render.
+  const threadRef = useRef<RunRecord[]>([]);
+  const [thread, setThread] = useState<RunRecord[]>([]);
   const [provider, setProvider] = useState<ProviderStatus | null>(null);
   const [providerError, setProviderError] = useState(false);
 
@@ -97,6 +104,12 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     abortRef.current = controller;
     const options = { ...DEFAULT_SETTINGS, ...settingsStore.getSnapshot() };
 
+    // Memory: the last few exchanges travel with the request, so the server needs no storage.
+    const history: HistoryTurn[] = threadRef.current.slice(-HISTORY_LIMITS.turns).map((run) => ({
+      task: run.task.slice(0, HISTORY_LIMITS.taskChars),
+      reply: (run.output ?? "").slice(0, HISTORY_LIMITS.replyChars),
+    }));
+
     let record: RunRecord = {
       id: `pending-${Date.now()}`,
       task,
@@ -112,7 +125,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       const response = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, simulateFailure: options.simulateFailure, pace: options.pace, agents }),
+        body: JSON.stringify({ task, simulateFailure: options.simulateFailure, pace: options.pace, agents, history }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -155,6 +168,11 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       abortRef.current = null;
       setCurrent(record);
       const finished = record;
+      // Only exchanges that produced an answer are worth remembering.
+      if (finished.output) {
+        threadRef.current = [...threadRef.current, finished];
+        setThread(threadRef.current);
+      }
       historyStore.set(
         [finished, ...historyStore.getSnapshot().filter((run) => run.id !== finished.id)].slice(0, HISTORY_LIMIT),
       );
@@ -162,6 +180,14 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const stop = useCallback(() => abortRef.current?.abort(), []);
+
+  const newConversation = useCallback(() => {
+    if (abortRef.current) return; // Not while a run is in progress.
+    threadRef.current = [];
+    setThread([]);
+    setCurrent(null);
+    setSelectedId(null);
+  }, []);
 
   const clearHistory = useCallback(() => {
     historyStore.set(NO_RUNS);
@@ -183,6 +209,8 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       setDraft,
       start,
       stop,
+      thread,
+      newConversation,
       openRun: setSelectedId,
       clearHistory,
       settings,
@@ -190,7 +218,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       provider,
       providerError,
     };
-  }, [current, selectedId, history, draft, start, stop, clearHistory, settings, updateSettings, provider, providerError]);
+  }, [current, selectedId, history, draft, start, stop, clearHistory, settings, updateSettings, provider, providerError, thread, newConversation]);
 
   return <RunContext.Provider value={value}>{children}</RunContext.Provider>;
 }

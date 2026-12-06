@@ -319,7 +319,13 @@ export function OutputPanel({ run, view }: { run: RunRecord | null; view: RunVie
     <Panel>
       <PanelHeader
         title={agentStep ? `${AGENT_BY_ID[agentStep.agentId].name}: its own output` : "Final output"}
-        hint={agentStep ? "What this one agent handed back to the orchestrator" : "The combined response from every agent that ran"}
+        hint={
+          agentStep
+            ? "What this one agent handed back to the orchestrator"
+            : view.plan?.directReply
+              ? "Answered by the orchestrator itself, without agents"
+              : "The combined response from every agent that ran"
+        }
       >
         <div className="flex items-center gap-2">
           {text ? <Badge tone={ORIGIN_TONE[origin]}>{OUTPUT_LABEL[origin]}</Badge> : null}

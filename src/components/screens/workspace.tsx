@@ -3,8 +3,9 @@
 import { useMemo, useState } from "react";
 import { SAMPLE_TASKS } from "@/lib/agents/catalog";
 import type { AgentId } from "@/lib/orchestrator/types";
-import { buildRunView } from "@/lib/orchestrator/view";
+import { buildRunView, formatClock } from "@/lib/orchestrator/view";
 import { ArrowIcon, StopIcon } from "../icons";
+import { Markdown } from "../markdown";
 import { OutputPanel, Timeline } from "../run-panels";
 import { useRun } from "../run-provider";
 import { TeamBoard } from "../team-board";
@@ -13,17 +14,21 @@ import { buttonClasses, PageHeader, Panel } from "../ui";
 const MAX_LENGTH = 2000;
 
 export function WorkspaceScreen() {
-  const { current, isRunning, draft, setDraft, start, stop, provider } = useRun();
+  const { current, isRunning, draft, setDraft, start, stop, provider, thread, newConversation } = useRun();
+  // Earlier exchanges of this conversation, newest first. The current one is shown in full below instead.
+  const earlier = useMemo(() => thread.filter((run) => run.id !== current?.id).reverse(), [thread, current]);
   const live = provider?.active.live ?? false;
   const view = useMemo(() => buildRunView(current), [current]);
   // "Choose agents" mode: the user ticks who works on the task instead of the orchestrator deciding.
   const [manual, setManual] = useState(false);
   const [picked, setPicked] = useState<AgentId[]>([]);
   const needsPick = manual && picked.length === 0;
-  const canSubmit = draft.trim().length >= 3 && !isRunning && !needsPick;
+  const canSubmit = draft.trim().length >= 2 && !isRunning && !needsPick;
 
   const submit = () => {
-    if (canSubmit) start(draft, manual ? picked : []);
+    if (!canSubmit) return;
+    start(draft, manual ? picked : []);
+    setDraft(""); // Like a chat: the message moves down and the box is ready for the next one.
   };
 
   const togglePick = (agentId: AgentId) =>
@@ -56,14 +61,15 @@ export function WorkspaceScreen() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+              // Enter sends; Shift + Enter adds a new line. (Not while an input method is composing text.)
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault();
                 submit();
               }
             }}
-            rows={4}
+            rows={3}
             maxLength={MAX_LENGTH}
-            placeholder="e.g. Analyse the sales data, evaluate campaign performance and create a full report"
+            placeholder="Say hi, ask a question, or give a task: e.g. Analyse the sales data and write a memo for management"
             className="block w-full resize-none bg-transparent px-5 pt-5 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
           />
 
@@ -96,7 +102,7 @@ export function WorkspaceScreen() {
               {needsPick ? (
                 <span className="font-medium text-amber-200">Tick at least one agent below, or switch back to Auto.</span>
               ) : (
-                <span className="hidden sm:inline">Ctrl + Enter to run.</span>
+                <span className="hidden sm:inline">Enter to send, Shift + Enter for a new line.</span>
               )}
             </p>
             {isRunning ? (
@@ -106,13 +112,38 @@ export function WorkspaceScreen() {
               </button>
             ) : (
               <button type="submit" disabled={!canSubmit} className={buttonClasses.primary}>
-                Run task
+                Send
                 <ArrowIcon className="size-4" />
               </button>
             )}
           </div>
         </form>
       </Panel>
+
+      {thread.length > 0 || current ? (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 px-1">
+          <p className="text-xs leading-5 text-fog">
+            <span className="mr-2 inline-block size-1.5 rounded-full bg-aqua align-middle" aria-hidden="true" />
+            {thread.length === 0
+              ? "Conversation memory is on. NEWUS will remember this exchange for your next message."
+              : `NEWUS remembers ${thread.length} ${thread.length === 1 ? "exchange" : "exchanges"} from this conversation${
+                  live ? "" : ". Follow-ups such as “make it shorter” need the AI model"
+                }.`}
+          </p>
+          <button type="button" onClick={newConversation} disabled={isRunning} className={buttonClasses.secondary}>
+            New conversation
+          </button>
+        </div>
+      ) : null}
+
+      {current ? (
+        <div className="mt-4 flex justify-end">
+          <div className="max-w-3xl rounded-2xl rounded-tr-md border border-iris/30 bg-iris/10 px-4 py-3">
+            <p className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-violet-300">You</p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-snow">{current.task}</p>
+          </div>
+        </div>
+      ) : null}
 
       <div className="mt-6">
         <TeamBoard
@@ -129,6 +160,34 @@ export function WorkspaceScreen() {
       <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <div className="space-y-6">
           <OutputPanel key={current?.id ?? "none"} run={current} view={view} />
+
+          {earlier.length ? (
+            <Panel>
+              <div className="border-b border-line px-5 py-4">
+                <h2 className="text-sm font-semibold tracking-wide text-snow">Earlier in this conversation</h2>
+                <p className="mt-0.5 text-xs text-fog">What NEWUS remembers, newest first. Open one to read the full answer.</p>
+              </div>
+              <ol className="divide-y divide-line/70">
+                {earlier.map((run) => (
+                  <li key={run.id} className="px-5 py-4">
+                    <p className="text-[0.7rem] font-medium uppercase tracking-[0.14em] text-violet-300">
+                      You <span className="ml-2 font-mono normal-case tracking-normal text-fog">{formatClock(run.startedAt)}</span>
+                    </p>
+                    <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-snow">{run.task}</p>
+                    <details className="group mt-3">
+                      <summary className="cursor-pointer list-none text-xs font-medium text-cyan-200 transition hover:text-snow">
+                        <span className="group-open:hidden">Show NEWUS&apos;s answer</span>
+                        <span className="hidden group-open:inline">Hide answer</span>
+                      </summary>
+                      <div className="mt-3 rounded-xl border border-line/70 bg-ink-850 p-4">
+                        <Markdown source={run.output ?? ""} />
+                      </div>
+                    </details>
+                  </li>
+                ))}
+              </ol>
+            </Panel>
+          ) : null}
         </div>
         <div className="lg:sticky lg:top-8 lg:self-start">
           <Timeline run={current} />

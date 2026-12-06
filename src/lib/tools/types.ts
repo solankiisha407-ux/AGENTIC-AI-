@@ -1,5 +1,5 @@
 import type { LLMProvider, Origin } from "@/lib/llm/types";
-import type { AgentId } from "@/lib/orchestrator/types";
+import type { AgentId, HistoryTurn } from "@/lib/orchestrator/types";
 
 /** What an agent hands back to the orchestrator. */
 export interface AgentResult {
@@ -19,6 +19,8 @@ export interface ToolEnv {
   /** The sub-task the orchestrator gave the agent that is calling the tool. */
   instruction: string;
   previous: AgentResult[];
+  /** Earlier exchanges in the conversation, oldest first. */
+  history: HistoryTurn[];
   llm: LLMProvider;
 }
 

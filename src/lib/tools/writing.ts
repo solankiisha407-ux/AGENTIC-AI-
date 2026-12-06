@@ -2,6 +2,7 @@ import "server-only";
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
 import { tidyModelMarkdown } from "@/lib/llm/format";
 import type { Origin } from "@/lib/llm/types";
+import { formatHistory } from "@/lib/orchestrator/types";
 import type { ToolImpl } from "./types";
 
 export interface Outline {
@@ -79,15 +80,24 @@ export const draftDocument: ToolImpl = async (input, env) => {
     .map((result) => `## ${result.title} (from the ${AGENT_BY_ID[result.agentId].name})\n${result.output.slice(0, FINDINGS_LIMIT)}`)
     .join("\n\n");
 
+  const FORMAT = "Format: Markdown using only '### ' headings and '- ' bullet points. No tables, no '#' or '##' headings, no title line. At most 350 words.";
+
+  // A follow-up such as "make it shorter": the source material is the conversation, not new findings.
+  const followUp = env.previous.length === 0 && env.history.length > 0;
+
   const result = await env.llm.complete({
-    system:
-      "You are a professional writer. Write a clear, well-organised document that answers the task. Base every factual claim and every number on the findings supplied; do not invent figures. Write in plain, direct prose. Format: Markdown using only '### ' headings and '- ' bullet points. No tables, no '#' or '##' headings, no title line. At most 350 words.",
+    system: followUp
+      ? `You are a professional writer continuing a conversation. Carry out the user's latest request, using the earlier answers in the conversation as your source material. Keep every fact and number exactly as it appears there and do not invent new ones. Give only the requested text, with no remarks about what you did. ${FORMAT}`
+      : `You are a professional writer. Write a clear, well-organised document that answers the task. Base every factual claim and every number on the findings supplied; do not invent figures. Write in plain, direct prose. ${FORMAT}`,
     prompt: [
       `Task: ${env.task}`,
       `Your assignment: ${env.instruction}`,
-      `Section headings to use, in order: ${outline.sections.join(" / ")}`,
+      followUp
+        ? "Choose headings that suit the request, or none for a short text."
+        : `Section headings to use, in order: ${outline.sections.join(" / ")}`,
       "",
-      findings ? `Findings from other agents:\n${findings}` : "No findings were supplied by other agents.",
+      findings ? `Findings from other agents:\n${findings}` : followUp ? "" : "No findings were supplied by other agents.",
+      env.history.length ? `\nConversation so far (oldest first):\n${formatHistory(env.history)}` : "",
     ].join("\n"),
     mockResponse: lines.join("\n"),
     maxTokens: 2000,

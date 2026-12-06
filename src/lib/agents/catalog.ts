@@ -150,6 +150,7 @@ export const AGENT_BY_ID: Record<AgentId, AgentInfo> = Object.fromEntries(
 ) as Record<AgentId, AgentInfo>;
 
 export const SAMPLE_TASKS: string[] = [
+  "Hi NEWUS, what can you do?",
   "Analyse the sales data, evaluate marketing campaign performance and create a full report",
   "Research how multi-agent orchestration works and write a short summary",
   "Which marketing campaigns have the best conversion rates and return on spend?",

@@ -37,6 +37,7 @@ function AgentCard({
   step,
   order,
   planned,
+  conversation,
   manual,
   picked,
   locked,
@@ -46,6 +47,8 @@ function AgentCard({
   step: StepView | undefined;
   order: number | null;
   planned: boolean;
+  /** True when the orchestrator answered by itself and used no agent. */
+  conversation: boolean;
   manual: boolean;
   picked: boolean;
   locked: boolean;
@@ -126,7 +129,7 @@ function AgentCard({
         ) : state === "queued" ? (
           <p className="text-mist">{step?.reason}</p>
         ) : state === "skipped" ? (
-          <p className="text-fog">Not used for this task.</p>
+          <p className="text-fog">{conversation ? "Not needed for conversation." : "Not used for this task."}</p>
         ) : (
           <p className="text-fog">{agent.capabilities.slice(0, 3).join(" · ")}</p>
         )}
@@ -229,6 +232,7 @@ export function TeamBoard({
               step={step}
               order={step ? view.steps.indexOf(step) + 1 : null}
               planned={planned}
+              conversation={Boolean(view.plan?.directReply)}
               manual={manual}
               picked={picked.includes(agent.id)}
               locked={locked}

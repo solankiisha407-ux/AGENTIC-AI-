@@ -59,6 +59,7 @@ export function buildRunView(run: RunRecord | null): RunView {
   let provider: string | undefined;
   let toolCalls = 0;
   let retries = 0;
+  let directOrigin: Origin | undefined;
   const find = (stepId: string) => steps.find((step) => step.id === stepId);
 
   for (const event of run.events) {
@@ -93,6 +94,9 @@ export function buildRunView(run: RunRecord | null): RunView {
       }
       case "agent_retry":
         retries++;
+        break;
+      case "run_completed":
+        directOrigin = event.origin;
         break;
       case "agent_completed": {
         const step = find(event.stepId);
@@ -141,7 +145,9 @@ export function buildRunView(run: RunRecord | null): RunView {
     progress,
     toolCalls,
     retries,
-    origin: steps.some((step) => step.origin === "ai")
+    origin: directOrigin
+      ? directOrigin
+      : steps.some((step) => step.origin === "ai")
       ? "ai"
       : steps.some((step) => step.origin === "simulated")
         ? "simulated"
@@ -167,6 +173,9 @@ export function describeEvent(event: RunEvent): EventLine {
     case "run_started":
       return { label: "Run", title: "Task received", detail: `${event.provider} · ${event.mode} mode`, tone: "neutral" };
     case "plan_created":
+      if (event.plan.steps.length === 0) {
+        return { label: "Plan", title: "Orchestrator answered by itself", detail: "Conversation, so no agent was needed", tone: "active" };
+      }
       return {
         label: "Plan",
         title: `Orchestrator selected ${event.plan.steps.length} ${event.plan.steps.length === 1 ? "agent" : "agents"}`,

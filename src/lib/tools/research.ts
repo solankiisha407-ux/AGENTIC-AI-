@@ -2,6 +2,7 @@ import "server-only";
 import notes from "@/data/knowledge.json";
 import { tidyModelMarkdown } from "@/lib/llm/format";
 import type { Origin } from "@/lib/llm/types";
+import { formatHistory } from "@/lib/orchestrator/types";
 import type { ToolImpl } from "./types";
 
 export interface Note {
@@ -63,15 +64,20 @@ export const summariseFindings: ToolImpl = async (input, env) => {
     .map((note) => [`### ${note.title}`, note.summary, "", ...note.keyPoints.map((point) => `- ${point}`)].join("\n"))
     .join("\n\n");
 
+  // Earlier exchanges, so that a follow-up such as "explain the second point" makes sense.
+  const conversation = env.history.length
+    ? `\n\nConversation so far (oldest first), for context:\n${formatHistory(env.history)}`
+    : "";
+
   const result = matches.length
     ? await env.llm.complete({
         system: `You are a research assistant. Write a briefing that directly answers the task. Use the supplied notes where they are relevant, and add well-established general knowledge where the notes do not cover the question. Do not invent statistics, dates, quotes or citations, and say so plainly when something is uncertain. ${FORMAT_RULES}`,
-        prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}\n\nNotes:\n${JSON.stringify(matches, null, 2)}`,
+        prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}\n\nNotes:\n${JSON.stringify(matches, null, 2)}${conversation}`,
         mockResponse,
       })
     : await env.llm.complete({
         system: `You are a research assistant. No source notes are available, so write a briefing from your general knowledge. Be accurate and cautious: do not invent statistics, dates, quotes or citations, and say so plainly when something is uncertain or may be out of date. ${FORMAT_RULES}`,
-        prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}`,
+        prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}${conversation}`,
         mockResponse,
       });
 

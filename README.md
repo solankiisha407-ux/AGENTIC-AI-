@@ -21,6 +21,17 @@ Numbers are always calculated by code, never by the model. The interface labels 
 
 If a model call fails (rate limit, timeout, bad key), that step falls back to its template, is labelled **Simulated**, and the run still finishes.
 
+## Conversation and memory
+
+NEWUS also handles plain conversation. Greetings, thanks and questions such as "what can you do?" are answered by the orchestrator itself, and no agent is called.
+
+Within one conversation it remembers earlier exchanges, so follow-ups such as "make it shorter" or "write that as an email" work in live mode. How it works:
+
+- The browser keeps the conversation and sends the last 6 exchanges with each new message. The server stores nothing.
+- The planner reads them to work out what "it" or "that" refers to, and the Research and Writer agents receive them as context.
+- **New conversation** on the workspace clears the memory. Reloading the page also clears it.
+- In mock mode the conversation is still remembered, but rewording an earlier answer needs the AI model, and NEWUS says so.
+
 ## Run it locally
 
 Requires Node.js 20 or newer.

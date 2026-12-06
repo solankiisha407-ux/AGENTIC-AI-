@@ -30,7 +30,8 @@ export function extractHighlights(text: string, limit = 3): string[] {
     .filter((line) => line.length > 20);
   if (bullets.length) return bullets.slice(0, limit);
 
-  const sentences = clean(text.replace(/^###.*$/gm, " ").replace(/\s+/g, " ")).match(/[^.!?]+[.!?]/g) ?? [];
+  const prose = text.replace(/^###.*$/gm, " ").replace(/^(-|\d+\.)\s+/gm, "").replace(/\s+/g, " ");
+  const sentences = clean(prose).match(/[^.!?]+[.!?]/g) ?? [];
   return sentences.slice(0, limit).map((sentence) => sentence.trim());
 }
 
@@ -39,9 +40,40 @@ export function parseJsonObject(text: string): unknown {
   const start = text.indexOf("{");
   const end = text.lastIndexOf("}");
   if (start < 0 || end <= start) return null;
+  const candidate = text.slice(start, end + 1);
   try {
-    return JSON.parse(text.slice(start, end + 1));
+    return JSON.parse(candidate);
   } catch {
-    return null;
+    // Models often put real line breaks inside JSON strings, which strict JSON forbids.
+    try {
+      return JSON.parse(escapeControlCharsInStrings(candidate));
+    } catch {
+      return null;
+    }
   }
+}
+
+/** Escapes raw line breaks and tabs that appear inside JSON string values. */
+function escapeControlCharsInStrings(json: string): string {
+  let out = "";
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const char = json[i];
+    if (inString && char === "\\") {
+      out += char + (json[i + 1] ?? "");
+      i++;
+    } else if (char === '"') {
+      inString = !inString;
+      out += char;
+    } else if (inString && char === "\n") {
+      out += "\\n";
+    } else if (inString && char === "\r") {
+      // Dropped: the following \n carries the line break.
+    } else if (inString && char === "\t") {
+      out += "\\t";
+    } else {
+      out += char;
+    }
+  }
+  return out;
 }
