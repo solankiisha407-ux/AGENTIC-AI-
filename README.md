@@ -91,22 +91,26 @@ npm start       # serve the production build
 
 ## Switch on live AI (free)
 
-1. Create a free key at https://console.groq.com/keys (or https://openrouter.ai/keys).
-2. Copy `.env.example` to `.env.local` and paste the key after `GROQ_API_KEY=`.
+1. Create a free key with any provider in the table below.
+2. Copy `.env.example` to `.env.local` and paste the key after its variable name.
 3. Restart `npm run dev`. The sidebar changes from "Mock mode" to "Live AI".
 
 On Vercel, add the same variable under **Project → Settings → Environment Variables**, then redeploy.
 
-| Variable | Purpose |
-| --- | --- |
-| `NEWUS_LLM_PROVIDER` | `auto` (default), `groq`, `openrouter` or `mock`. `auto` uses whichever key is set. |
-| `GROQ_API_KEY` | Free Groq key. Prefers `llama-3.3-70b-versatile`; if the key cannot use it, the app asks Groq which models are available and picks one. |
-| `OPENROUTER_API_KEY` | Free OpenRouter key. Default model: `openrouter/free`. |
-| `NEWUS_LLM_MODEL` | Optional model override. |
+| Provider | Variable | Free key | Notes |
+| --- | --- | --- | --- |
+| Groq | `GROQ_API_KEY` | console.groq.com/keys | No credit card. The app asks Groq which models the key can use. |
+| Google Gemini | `GEMINI_API_KEY` | aistudio.google.com/apikey | The key belongs to a Google Cloud project that AI Studio creates. Use a personal account and leave billing off. Only Flash models are chosen. |
+| Mistral | `MISTRAL_API_KEY` | console.mistral.ai/api-keys | Free "Experiment" plan; requests may be used to train Mistral's models. |
+| OpenRouter | `OPENROUTER_API_KEY` | openrouter.ai/keys | Uses the `openrouter/free` router, which only selects free models. |
+
+**Backups.** Set more than one key and the app uses them as a chain: the first provider answers, and if it fails or is rate limited the next one takes over (a rate-limited provider is skipped for a minute). The activity log shows when a backup answered. If every provider fails, that step falls back to its template and is labelled Simulated.
+
+`NEWUS_LLM_PROVIDER` chooses who goes first: `auto` (default, table order), a provider id such as `gemini`, or `mock` to switch AI off. `<PROVIDER>_MODEL` (for example `GROQ_MODEL`) pins a model.
 
 Keys are read on the server only. They are never given a `NEXT_PUBLIC_` prefix, never sent to the browser and never committed: `.env*` files are ignored by git, except `.env.example`.
 
-A public deployment with a key lets any visitor use your free quota. Free tiers have rate limits rather than charges, so the cost of misuse is a temporarily exhausted quota, during which the app falls back to templates.
+A public deployment with a key lets any visitor use your free quota. Free tiers have rate limits rather than charges, so the cost of misuse is a temporarily exhausted quota, during which the app falls back to the next provider or to templates.
 
 ### Things to try
 
@@ -128,7 +132,7 @@ Browser ── POST /api/run { task } ──▶ Orchestrator
                                        Agents ──▶ Tools ──▶ sample CSV / JSON
                                           │
                                           ▼
-                              LLM provider interface ──▶ mock | Groq | OpenRouter
+                              LLM provider interface ──▶ mock | Groq | Gemini | Mistral | OpenRouter
 ```
 
 The server streams one JSON event per line (plan created, agent started, tool called, tool result, and so on). The browser turns that event list into the relay track, timeline and execution views.
@@ -158,7 +162,7 @@ src/
 - **Hand-written orchestrator, not a framework.** The loop is about 150 lines in `src/lib/orchestrator/run.ts`. It is easy to read and explain, and it runs in a single serverless function.
 - **Agents own their tools.** `src/lib/agents/catalog.ts` lists each agent's tools, and the orchestrator refuses any call outside that list.
 - **Agents pass structured results.** Each agent returns a title, a Markdown body and a list of highlights. Later agents build on those.
-- **One seam for AI providers.** Agents only use the `LLMProvider` interface in `src/lib/llm/types.ts`. Groq and OpenRouter share one client because both use the OpenAI chat format.
+- **One seam for AI providers.** Agents only use the `LLMProvider` interface in `src/lib/llm/types.ts`. Groq, Gemini, Mistral and OpenRouter share one client because all four accept the OpenAI chat format, and they are chained so one can cover for another.
 - **The model's plan is checked by code.** The AI planner returns JSON; unknown agents are dropped, the run order is fixed, and the same safety rules apply as in mock mode. If the reply is unusable, keyword rules take over.
 - **No database.** Run history and settings stay in the browser's local storage.
 

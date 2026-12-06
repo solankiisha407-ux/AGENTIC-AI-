@@ -168,7 +168,7 @@ async function selectWithModel(
   llm: LLMProvider,
   history: HistoryTurn[],
   file?: FileInfo,
-): Promise<{ selected: Map<AgentId, Selection>; objective?: string } | { reply: string } | { error: string }> {
+): Promise<{ selected: Map<AgentId, Selection>; objective?: string; model?: string } | { reply: string } | { error: string }> {
   const catalog = AGENTS.map((agent) => `- "${agent.id}": ${agent.name}. ${agent.description}`).join("\n");
 
   const result = await llm.complete({
@@ -246,6 +246,8 @@ async function selectWithModel(
   return {
     selected,
     objective: typeof parsed.objective === "string" && parsed.objective.trim() ? parsed.objective.trim().slice(0, 160) : undefined,
+    // The model that actually answered, which is a backup provider's when the primary failed.
+    model: result.model,
   };
 }
 
@@ -312,7 +314,7 @@ export async function createPlan(
       return finalisePlan(
         task,
         attempt.selected,
-        `with the AI planner (${llm.label}, ${llm.model})`,
+        `with the AI planner (${attempt.model?.includes("backup") ? attempt.model : `${llm.label}, ${attempt.model ?? llm.model}`})`,
         history.length ? [`It read ${history.length} earlier ${history.length === 1 ? "message" : "messages"} from this conversation.`] : [],
         attempt.objective,
         history.length > 0,

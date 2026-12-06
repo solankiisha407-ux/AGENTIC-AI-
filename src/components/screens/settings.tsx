@@ -1,5 +1,6 @@
 "use client";
 
+import type { ProviderEntry } from "@/lib/llm";
 import { useRun } from "../run-provider";
 import { Badge, buttonClasses, PageHeader, Panel, PanelHeader } from "../ui";
 
@@ -29,11 +30,36 @@ function Toggle({
   );
 }
 
-function KeyRow({ name, present }: { name: string; present: boolean }) {
+const ROLE = {
+  primary: { tone: "success", label: "In use" },
+  backup: { tone: "active", label: "Backup" },
+  off: { tone: "neutral", label: "Not set" },
+} as const;
+
+function ProviderRow({ entry }: { entry: ProviderEntry }) {
+  // A key that is set but unused means mock mode was chosen on purpose.
+  const role = entry.role === "off" && entry.hasKey ? { tone: "warn", label: "Key set, not used" } as const : ROLE[entry.role];
   return (
-    <li className="flex items-center justify-between gap-4 py-2.5">
-      <code className="font-mono text-xs text-cyan-200">{name}</code>
-      <Badge tone={present ? "success" : "neutral"}>{present ? "Set on server" : "Not set"}</Badge>
+    <li className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3">
+      <div className="min-w-0">
+        <p className="text-sm font-medium text-snow">
+          {entry.label}
+          {entry.model ? <span className="ml-2 font-mono text-xs font-normal text-fog">{entry.model}</span> : null}
+        </p>
+        <p className="mt-0.5 text-xs leading-5 text-fog">
+          <code className="font-mono text-cyan-200">{entry.keyEnv}</code>
+          {entry.hasKey ? null : (
+            <>
+              {" · "}
+              <a href={entry.keysUrl} target="_blank" rel="noopener noreferrer" className="text-mist underline underline-offset-2 hover:text-snow">
+                get a free key
+              </a>
+            </>
+          )}
+        </p>
+        {entry.caution ? <p className="mt-1 max-w-xl text-xs leading-5 text-amber-200/80">{entry.caution}</p> : null}
+      </div>
+      <Badge tone={role.tone}>{role.label}</Badge>
     </li>
   );
 }
@@ -51,7 +77,7 @@ export function SettingsScreen() {
 
       <div className="space-y-6">
         <Panel>
-          <PanelHeader title="AI provider" hint="Set with environment variables on the server, never in the browser">
+          <PanelHeader title="AI providers" hint="Keys are set as environment variables on the server, never in the browser">
             {status ? (
               <Badge tone={status.active.live ? "success" : "warn"}>
                 {status.active.live ? `Live · ${status.active.label}` : status.active.label}
@@ -63,13 +89,14 @@ export function SettingsScreen() {
               <>
                 <p className="text-sm leading-6 text-mist">{status.note}</p>
                 <ul className="mt-3 divide-y divide-line/70">
-                  <KeyRow name="GROQ_API_KEY" present={status.keys.groq} />
-                  <KeyRow name="OPENROUTER_API_KEY" present={status.keys.openrouter} />
+                  {status.providers.map((entry) => (
+                    <ProviderRow key={entry.id} entry={entry} />
+                  ))}
                 </ul>
                 <p className="mt-3 text-xs leading-5 text-fog">
                   {status.active.live
-                    ? `Model: ${status.active.model}. If a model call fails, that step falls back to a template and is labelled Simulated.`
-                    : "Add a free Groq or OpenRouter key as an environment variable and restart to switch to live mode. See the README for the steps."}
+                    ? "Set more than one key and the others act as backups: if the provider in use fails or is rate limited, the next one answers. If all fail, that step falls back to a template and is labelled Simulated."
+                    : "Add any one free key as an environment variable and redeploy to switch to live mode. Add more than one and the extras become backups."}
                 </p>
               </>
             ) : statusError ? (
