@@ -23,13 +23,17 @@ If a model call fails (rate limit, timeout, bad key), that step falls back to it
 
 ## Conversation and memory
 
-NEWUS also handles plain conversation. Greetings, thanks and questions such as "what can you do?" are answered by the orchestrator itself, and no agent is called.
+The workspace is a chat window. Your messages and the answers stack in order, with the message box fixed at the bottom and the agent team in a panel beside it.
 
-Within one conversation it remembers earlier exchanges, so follow-ups such as "make it shorter" or "write that as an email" work in live mode. How it works:
+- **Conversation:** greetings, thanks and questions such as "what can you do?" are answered by the orchestrator itself, and no agent is called.
+- **Memory:** within a chat NEWUS remembers earlier exchanges, so follow-ups such as "make it shorter" or "write that as an email" work in live mode.
+- **Several chats:** "New chat" starts a fresh conversation. Earlier chats are listed in the sidebar and can be reopened or deleted. "New window" opens a separate chat in another browser tab.
 
-- The browser keeps the conversation and sends the last 6 exchanges with each new message. The server stores nothing.
-- The planner reads them to work out what "it" or "that" refers to, and the Research and Writer agents receive them as context.
-- **New conversation** on the workspace clears the memory. Reloading the page also clears it.
+How memory works:
+
+- Chats are saved in the browser's local storage (up to 10 chats of 20 exchanges). The server stores nothing.
+- The last 6 exchanges are sent with each new message. The planner reads them to work out what "it" or "that" refers to, and the Research and Writer agents receive them as context.
+- Each chat has its own memory. Nothing carries over from one chat to another.
 - In mock mode the conversation is still remembered, but rewording an earlier answer needs the AI model, and NEWUS says so.
 
 ## Run it locally

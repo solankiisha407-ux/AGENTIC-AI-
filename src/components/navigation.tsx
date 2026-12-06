@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   ExecutionIcon,
   HistoryIcon,
@@ -38,8 +38,13 @@ function Wordmark() {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { isRunning, provider } = useRun();
+  const router = useRouter();
+  const { isRunning, provider, chats, activeChatId, newConversation, openChat, deleteChat } = useRun();
   const live = provider?.active.live ?? false;
+
+  const goToWorkspace = () => {
+    if (pathname !== "/") router.push("/");
+  };
 
   return (
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-ink-900/60 px-4 py-6 backdrop-blur lg:flex">
@@ -47,7 +52,7 @@ export function Sidebar() {
         <Wordmark />
       </div>
 
-      <nav aria-label="Main" className="mt-10 flex flex-1 flex-col gap-1">
+      <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
         {LINKS.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
           return (
@@ -70,7 +75,62 @@ export function Sidebar() {
         })}
       </nav>
 
-      <div className="rounded-xl border border-line bg-ink-850 p-3.5">
+      <div className="mt-6 flex min-h-0 flex-1 flex-col">
+        <div className="flex items-center justify-between px-2">
+          <h2 className="text-xs font-medium uppercase tracking-[0.16em] text-fog">Chats</h2>
+          <button
+            type="button"
+            disabled={isRunning}
+            onClick={() => {
+              newConversation();
+              goToWorkspace();
+            }}
+            className="rounded-full border border-line px-2.5 py-1 text-xs font-medium text-mist transition hover:border-iris/60 hover:text-snow disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            + New chat
+          </button>
+        </div>
+
+        {chats.length === 0 ? (
+          <p className="mt-3 px-2 text-xs leading-5 text-fog">Your conversations are saved here, in this browser only.</p>
+        ) : (
+          <ul className="mt-2 min-h-0 flex-1 space-y-0.5 overflow-y-auto pr-1">
+            {chats.map((chat) => {
+              const open = chat.id === activeChatId && pathname === "/";
+              return (
+                <li key={chat.id} className={`group flex items-center rounded-lg transition ${open ? "bg-ink-800" : "hover:bg-ink-800/60"}`}>
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    aria-current={open ? "true" : undefined}
+                    onClick={() => {
+                      openChat(chat.id);
+                      goToWorkspace();
+                    }}
+                    title={chat.title}
+                    className={`min-w-0 flex-1 truncate px-3 py-2 text-left text-sm disabled:cursor-not-allowed ${open ? "text-snow" : "text-mist group-hover:text-snow"}`}
+                  >
+                    {chat.title}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isRunning}
+                    onClick={() => {
+                      if (window.confirm(`Delete the chat “${chat.title}”? This cannot be undone.`)) deleteChat(chat.id);
+                    }}
+                    aria-label={`Delete chat: ${chat.title}`}
+                    className="mr-1 grid size-7 shrink-0 place-items-center rounded-md text-fog opacity-0 transition hover:bg-ink-700 hover:text-rose-200 focus-visible:opacity-100 group-hover:opacity-100 disabled:cursor-not-allowed"
+                  >
+                    ×
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      <div className="mt-4 rounded-xl border border-line bg-ink-850 p-3.5">
         <p className="flex items-center gap-2 text-xs font-medium text-snow">
           <span className={`size-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-300"}`} aria-hidden="true" />
           {live ? `Live AI · ${provider?.active.label}` : "Mock mode"}

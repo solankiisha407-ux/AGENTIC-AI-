@@ -6,6 +6,8 @@
  */
 export function tidyModelMarkdown(text: string): string {
   return text
+    // The model sometimes copies the "NEWUS:" label it sees in the conversation history.
+    .replace(/^\s*(\*\*)?NEWUS:?(\*\*)?:?\s+/i, "")
     .replace(/^```[a-z]*\s*$/gim, "")
     .split("\n")
     .map((line) => {

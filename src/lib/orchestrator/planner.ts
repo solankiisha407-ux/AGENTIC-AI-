@@ -59,7 +59,7 @@ const ABOUT_NEWUS = [
   "### What I can't do yet",
   "- Search the live internet, so I may not know recent news or prices.",
   "- Read your own files, or any data outside the built-in samples.",
-  "- Remember anything once you start a new conversation or reload the page.",
+  "- Carry memory from one chat into another: each chat remembers only its own messages.",
   "",
   "Try: **Analyse the sales data and write a short memo for management**.",
 ].join("\n");

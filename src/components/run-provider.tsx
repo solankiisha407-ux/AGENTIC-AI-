@@ -10,11 +10,25 @@ export interface Settings {
   pace: "fast" | "normal";
 }
 
+/** One conversation: the exchanges NEWUS remembers together. */
+export interface Chat {
+  id: string;
+  title: string;
+  updatedAt: number;
+  /** Finished exchanges, oldest first. */
+  runs: RunRecord[];
+}
+
 const DEFAULT_SETTINGS: Settings = { simulateFailure: false, pace: "normal" };
 const HISTORY_LIMIT = 25;
+const CHAT_LIMIT = 10;
+const RUNS_PER_CHAT = 20;
 const NO_RUNS: RunRecord[] = [];
+const NO_CHATS: Chat[] = [];
 
+// Everything is kept in this browser's local storage. Nothing is stored on a server.
 const historyStore = createLocalStore<RunRecord[]>("newus.history.v1", NO_RUNS);
+const chatsStore = createLocalStore<Chat[]>("newus.chats.v1", NO_CHATS);
 const settingsStore = createLocalStore<Partial<Settings>>("newus.settings.v1", DEFAULT_SETTINGS);
 
 interface RunContextValue {
@@ -29,10 +43,16 @@ interface RunContextValue {
   /** Starts a run. Pass agents to choose them by hand; leave empty to let the orchestrator decide. */
   start(task: string, agents?: AgentId[]): void;
   stop(): void;
-  /** Finished exchanges of the current conversation, oldest first. This is what NEWUS remembers. */
+  /** Saved conversations, most recently used first. */
+  chats: Chat[];
+  /** The open conversation, or null for a new one that has no messages yet. */
+  activeChatId: string | null;
+  /** Finished exchanges of the open conversation, oldest first. This is what NEWUS remembers. */
   thread: RunRecord[];
-  /** Forgets the conversation and clears the workspace. */
+  /** Opens a fresh, empty conversation. */
   newConversation(): void;
+  openChat(id: string): void;
+  deleteChat(id: string): void;
   openRun(id: string | null): void;
   clearHistory(): void;
   settings: Settings;
@@ -62,14 +82,19 @@ function applyEvent(record: RunRecord, event: RunEvent): RunRecord {
   return next;
 }
 
+const chatTitle = (task: string) => {
+  const clean = task.trim().replace(/\s+/g, " ");
+  return clean.length > 42 ? `${clean.slice(0, 40).trimEnd()}…` : clean;
+};
+
 export function RunProvider({ children }: { children: React.ReactNode }) {
   const [current, setCurrent] = useState<RunRecord | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const abortRef = useRef<AbortController | null>(null);
-  // The conversation lives in the browser only. The ref is what start() reads; the state is what screens render.
-  const threadRef = useRef<RunRecord[]>([]);
-  const [thread, setThread] = useState<RunRecord[]>([]);
+  // The ref is what start() reads (it must not be stale); the state is what screens render.
+  const activeChatRef = useRef<string | null>(null);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const [provider, setProvider] = useState<ProviderStatus | null>(null);
   const [providerError, setProviderError] = useState(false);
 
@@ -89,12 +114,21 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const history = useSyncExternalStore(historyStore.subscribe, historyStore.getSnapshot, historyStore.getServerSnapshot);
+  const chats = useSyncExternalStore(chatsStore.subscribe, chatsStore.getSnapshot, chatsStore.getServerSnapshot);
   const storedSettings = useSyncExternalStore(
     settingsStore.subscribe,
     settingsStore.getSnapshot,
     settingsStore.getServerSnapshot,
   );
   const settings = useMemo<Settings>(() => ({ ...DEFAULT_SETTINGS, ...storedSettings }), [storedSettings]);
+  const thread = useMemo(() => chats.find((chat) => chat.id === activeChatId)?.runs ?? NO_RUNS, [chats, activeChatId]);
+
+  const selectChat = useCallback((id: string | null) => {
+    activeChatRef.current = id;
+    setActiveChatId(id);
+    setCurrent(null);
+    setSelectedId(null);
+  }, []);
 
   const start = useCallback(async (rawTask: string, agents: AgentId[] = []) => {
     const task = rawTask.trim();
@@ -104,8 +138,18 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     abortRef.current = controller;
     const options = { ...DEFAULT_SETTINGS, ...settingsStore.getSnapshot() };
 
+    // The first message of a new conversation gives it an id; it is saved once an answer arrives.
+    let chatId = activeChatRef.current;
+    if (!chatId) {
+      chatId = `chat-${Date.now()}`;
+      activeChatRef.current = chatId;
+      setActiveChatId(chatId);
+    }
+    const conversation = chatId;
+
     // Memory: the last few exchanges travel with the request, so the server needs no storage.
-    const history: HistoryTurn[] = threadRef.current.slice(-HISTORY_LIMITS.turns).map((run) => ({
+    const remembered = chatsStore.getSnapshot().find((chat) => chat.id === conversation)?.runs ?? [];
+    const memory: HistoryTurn[] = remembered.slice(-HISTORY_LIMITS.turns).map((run) => ({
       task: run.task.slice(0, HISTORY_LIMITS.taskChars),
       reply: (run.output ?? "").slice(0, HISTORY_LIMITS.replyChars),
     }));
@@ -125,7 +169,13 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       const response = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ task, simulateFailure: options.simulateFailure, pace: options.pace, agents, history }),
+        body: JSON.stringify({
+          task,
+          simulateFailure: options.simulateFailure,
+          pace: options.pace,
+          agents,
+          history: memory,
+        }),
         signal: controller.signal,
       });
       if (!response.ok || !response.body) {
@@ -168,11 +218,20 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       abortRef.current = null;
       setCurrent(record);
       const finished = record;
-      // Only exchanges that produced an answer are worth remembering.
+
+      // Only exchanges that produced an answer are remembered as part of the conversation.
       if (finished.output) {
-        threadRef.current = [...threadRef.current, finished];
-        setThread(threadRef.current);
+        const saved = chatsStore.getSnapshot();
+        const existing = saved.find((chat) => chat.id === conversation);
+        const chat: Chat = {
+          id: conversation,
+          title: existing?.title ?? chatTitle(task),
+          updatedAt: Date.now(),
+          runs: [...(existing?.runs ?? []), finished].slice(-RUNS_PER_CHAT),
+        };
+        chatsStore.set([chat, ...saved.filter((entry) => entry.id !== conversation)].slice(0, CHAT_LIMIT));
       }
+
       historyStore.set(
         [finished, ...historyStore.getSnapshot().filter((run) => run.id !== finished.id)].slice(0, HISTORY_LIMIT),
       );
@@ -183,16 +242,33 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
 
   const newConversation = useCallback(() => {
     if (abortRef.current) return; // Not while a run is in progress.
-    threadRef.current = [];
-    setThread([]);
-    setCurrent(null);
-    setSelectedId(null);
-  }, []);
+    selectChat(null);
+    setDraft("");
+  }, [selectChat]);
+
+  const openChat = useCallback(
+    (id: string) => {
+      if (abortRef.current) return;
+      selectChat(id);
+    },
+    [selectChat],
+  );
+
+  const deleteChat = useCallback(
+    (id: string) => {
+      if (abortRef.current) return;
+      chatsStore.set(chatsStore.getSnapshot().filter((chat) => chat.id !== id));
+      if (activeChatRef.current === id) selectChat(null);
+    },
+    [selectChat],
+  );
 
   const clearHistory = useCallback(() => {
+    if (abortRef.current) return;
     historyStore.set(NO_RUNS);
-    setSelectedId(null);
-  }, []);
+    chatsStore.set(NO_CHATS);
+    selectChat(null);
+  }, [selectChat]);
 
   const updateSettings = useCallback((patch: Partial<Settings>) => {
     settingsStore.set({ ...DEFAULT_SETTINGS, ...settingsStore.getSnapshot(), ...patch });
@@ -209,8 +285,12 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       setDraft,
       start,
       stop,
+      chats,
+      activeChatId,
       thread,
       newConversation,
+      openChat,
+      deleteChat,
       openRun: setSelectedId,
       clearHistory,
       settings,
@@ -218,7 +298,25 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       provider,
       providerError,
     };
-  }, [current, selectedId, history, draft, start, stop, clearHistory, settings, updateSettings, provider, providerError, thread, newConversation]);
+  }, [
+    current,
+    selectedId,
+    history,
+    draft,
+    start,
+    stop,
+    chats,
+    activeChatId,
+    thread,
+    newConversation,
+    openChat,
+    deleteChat,
+    clearHistory,
+    settings,
+    updateSettings,
+    provider,
+    providerError,
+  ]);
 
   return <RunContext.Provider value={value}>{children}</RunContext.Provider>;
 }

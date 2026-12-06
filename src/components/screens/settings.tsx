@@ -99,7 +99,7 @@ export function SettingsScreen() {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Local data" hint="Run history and these settings are stored in this browser only" />
+          <PanelHeader title="Local data" hint="Chats, run history and these settings are stored in this browser only" />
           <div className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
             <p className="text-sm text-mist">
               {history.length} saved {history.length === 1 ? "run" : "runs"}
@@ -107,12 +107,12 @@ export function SettingsScreen() {
             <button
               type="button"
               onClick={() => {
-                if (window.confirm("Delete all saved runs from this browser? This cannot be undone.")) clearHistory();
+                if (window.confirm("Delete all saved chats and runs from this browser? This cannot be undone.")) clearHistory();
               }}
               disabled={history.length === 0 || isRunning}
               className={buttonClasses.danger}
             >
-              Clear history
+              Clear chats and history
             </button>
           </div>
         </Panel>
