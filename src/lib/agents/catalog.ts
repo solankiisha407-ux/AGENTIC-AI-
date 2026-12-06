@@ -1,0 +1,157 @@
+// Agent and tool metadata. Pure data, so pages can import it without pulling in server code.
+import type { AgentId } from "@/lib/orchestrator/types";
+
+export interface ToolInfo {
+  name: string;
+  description: string;
+  /**
+   * "computed": the tool really runs on the sample data.
+   * "simulated": a template stands in for what an AI model will do once a provider is connected.
+   */
+  kind: "computed" | "simulated";
+}
+
+export interface AgentInfo {
+  id: AgentId;
+  name: string;
+  role: string;
+  description: string;
+  capabilities: string[];
+  tools: ToolInfo[];
+  accent: string;
+  sampleTask: string;
+}
+
+export const AGENTS: AgentInfo[] = [
+  {
+    id: "research",
+    name: "Research Agent",
+    role: "Finds and condenses background knowledge",
+    description:
+      "Searches the offline notes library for material related to the task and condenses what it finds into key points other agents can build on.",
+    capabilities: ["Topic lookup", "Source matching", "Key-point summaries"],
+    tools: [
+      {
+        name: "search_notes",
+        description: "Ranks the offline notes library against the task by keyword overlap.",
+        kind: "computed",
+      },
+      {
+        name: "summarise_findings",
+        description: "Condenses matched notes into a short briefing.",
+        kind: "simulated",
+      },
+    ],
+    accent: "#a78bfa",
+    sampleTask: "Research how multi-agent orchestration works and summarise the key ideas",
+  },
+  {
+    id: "analyst",
+    name: "Data Analyst Agent",
+    role: "Turns tabular data into statistics and trends",
+    description:
+      "Loads a sample dataset, calculates descriptive statistics for every numeric column and measures the revenue trend over time and by region.",
+    capabilities: ["CSV loading", "Descriptive statistics", "Trend detection", "Group comparison"],
+    tools: [
+      {
+        name: "load_dataset",
+        description: "Reads and parses the fictional sales CSV.",
+        kind: "computed",
+      },
+      {
+        name: "compute_statistics",
+        description: "Calculates sum, mean, median, min, max and standard deviation per numeric column.",
+        kind: "computed",
+      },
+      {
+        name: "detect_trend",
+        description: "Fits a straight line to monthly revenue and compares regions.",
+        kind: "computed",
+      },
+    ],
+    accent: "#5b8cff",
+    sampleTask: "Analyse the sales data and identify trends by month and region",
+  },
+  {
+    id: "marketing",
+    name: "Marketing Agent",
+    role: "Scores campaign performance",
+    description:
+      "Reads the fictional campaign dataset, calculates funnel metrics for each campaign and ranks them with recommendations.",
+    capabilities: ["Click-through rate", "Conversion rate", "Cost per acquisition", "Return on ad spend"],
+    tools: [
+      {
+        name: "load_campaigns",
+        description: "Reads and parses the fictional campaign CSV.",
+        kind: "computed",
+      },
+      {
+        name: "campaign_metrics",
+        description: "Calculates CTR, conversion rate, CPA and ROAS for each campaign.",
+        kind: "computed",
+      },
+      {
+        name: "rank_campaigns",
+        description: "Ranks campaigns by return on ad spend and flags ones needing attention.",
+        kind: "computed",
+      },
+    ],
+    accent: "#22d3ee",
+    sampleTask: "Evaluate marketing campaign performance and calculate conversion rates",
+  },
+  {
+    id: "writer",
+    name: "Content Writer Agent",
+    role: "Drafts structured documents",
+    description:
+      "Builds an outline from the task and the findings of earlier agents, then drafts a structured document around it.",
+    capabilities: ["Outlines", "Structured drafts", "Summaries"],
+    tools: [
+      {
+        name: "build_outline",
+        description: "Chooses document sections based on the task and available findings.",
+        kind: "computed",
+      },
+      {
+        name: "draft_document",
+        description: "Writes the document from the outline.",
+        kind: "simulated",
+      },
+    ],
+    accent: "#818cf8",
+    sampleTask: "Write a short summary document about agentic AI",
+  },
+  {
+    id: "report",
+    name: "Report Generator Agent",
+    role: "Combines every agent's work into one report",
+    description:
+      "Collects the outputs of the agents that ran before it and assembles a single report with an executive summary and a method note.",
+    capabilities: ["Output collection", "Executive summary", "Report assembly"],
+    tools: [
+      {
+        name: "collect_outputs",
+        description: "Gathers the results and headline findings from earlier agents.",
+        kind: "computed",
+      },
+      {
+        name: "compile_report",
+        description: "Assembles the final report document.",
+        kind: "computed",
+      },
+    ],
+    accent: "#5eead4",
+    sampleTask: "Create a full report on sales and marketing campaign performance",
+  },
+];
+
+export const AGENT_BY_ID: Record<AgentId, AgentInfo> = Object.fromEntries(
+  AGENTS.map((agent) => [agent.id, agent]),
+) as Record<AgentId, AgentInfo>;
+
+export const SAMPLE_TASKS: string[] = [
+  "Analyse the sales data, evaluate marketing campaign performance and create a full report",
+  "Research how multi-agent orchestration works and write a short summary",
+  "Which marketing campaigns have the best conversion rates and return on spend?",
+  "Identify the revenue trend by month and region in the sales dataset",
+];

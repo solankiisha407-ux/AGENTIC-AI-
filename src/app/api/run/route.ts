@@ -1,0 +1,63 @@
+import { runOrchestration } from "@/lib/orchestrator/run";
+import type { RunEvent, RunRequest } from "@/lib/orchestrator/types";
+
+const MAX_TASK_LENGTH = 2000;
+
+/**
+ * POST /api/run
+ * Starts an orchestrated run and streams its events as newline-delimited JSON,
+ * one RunEvent per line, until the run finishes.
+ */
+export async function POST(request: Request) {
+  const body = (await request.json().catch(() => null)) as Partial<RunRequest> | null;
+  const task = typeof body?.task === "string" ? body.task.trim() : "";
+
+  if (task.length < 3) {
+    return Response.json({ error: "Describe the task in a few words first." }, { status: 400 });
+  }
+  if (task.length > MAX_TASK_LENGTH) {
+    return Response.json({ error: `Tasks are limited to ${MAX_TASK_LENGTH} characters.` }, { status: 400 });
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      let open = true;
+      const emit = (event: RunEvent) => {
+        if (!open) return;
+        try {
+          controller.enqueue(encoder.encode(`${JSON.stringify(event)}\n`));
+        } catch {
+          open = false; // The browser went away.
+        }
+      };
+
+      try {
+        await runOrchestration(
+          { task, simulateFailure: body?.simulateFailure === true, pace: body?.pace === "fast" ? "fast" : "normal" },
+          emit,
+          request.signal,
+        );
+      } catch (error) {
+        if (!request.signal.aborted) {
+          emit({ type: "run_failed", at: Date.now(), error: error instanceof Error ? error.message : "Unexpected error." });
+        }
+      } finally {
+        open = false;
+        try {
+          controller.close();
+        } catch {
+          // Already closed by a disconnect.
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-store, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

@@ -1,0 +1,104 @@
+"use client";
+
+import { useMemo } from "react";
+import { SAMPLE_TASKS } from "@/lib/agents/catalog";
+import { buildRunView } from "@/lib/orchestrator/view";
+import { ArrowIcon, StopIcon } from "../icons";
+import { OutputPanel, RelayTrack, Timeline } from "../run-panels";
+import { useRun } from "../run-provider";
+import { buttonClasses, PageHeader, Panel } from "../ui";
+
+const MAX_LENGTH = 2000;
+
+export function WorkspaceScreen() {
+  const { current, isRunning, draft, setDraft, start, stop } = useRun();
+  const view = useMemo(() => buildRunView(current), [current]);
+  const canSubmit = draft.trim().length >= 3 && !isRunning;
+
+  const submit = () => {
+    if (canSubmit) start(draft);
+  };
+
+  return (
+    <>
+      <PageHeader
+        eyebrow="AI Workspace"
+        title={
+          <>
+            Describe the outcome. <span className="text-gradient">The agents handle the rest.</span>
+          </>
+        }
+        description="An orchestrator reads your task, picks the specialists it needs, coordinates their work and returns one combined response."
+      />
+
+      <Panel className="overflow-hidden transition-colors focus-within:border-electric/50">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            submit();
+          }}
+        >
+          <label htmlFor="task" className="sr-only">
+            Task
+          </label>
+          <textarea
+            id="task"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                event.preventDefault();
+                submit();
+              }
+            }}
+            rows={4}
+            maxLength={MAX_LENGTH}
+            placeholder="e.g. Analyse the sales data, evaluate campaign performance and create a full report"
+            className="block w-full resize-none bg-transparent px-5 pt-5 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
+          />
+
+          <div className="flex flex-wrap gap-2 px-5 pb-4 pt-2">
+            {SAMPLE_TASKS.map((sample) => (
+              <button
+                key={sample}
+                type="button"
+                onClick={() => setDraft(sample)}
+                className="max-w-full truncate rounded-full border border-line bg-ink-850 px-3 py-1.5 text-xs text-mist transition hover:border-iris/60 hover:text-snow"
+              >
+                {sample}
+              </button>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-ink-850/60 px-5 py-3.5">
+            <p className="text-xs leading-5 text-fog">
+              <span className="font-medium text-amber-200">Mock mode.</span> Data analysis runs for real on sample files;
+              written text is simulated. <span className="hidden sm:inline">Ctrl + Enter to run.</span>
+            </p>
+            {isRunning ? (
+              <button type="button" onClick={stop} className={buttonClasses.danger}>
+                <StopIcon className="size-4" />
+                Stop run
+              </button>
+            ) : (
+              <button type="submit" disabled={!canSubmit} className={buttonClasses.primary}>
+                Run task
+                <ArrowIcon className="size-4" />
+              </button>
+            )}
+          </div>
+        </form>
+      </Panel>
+
+      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="space-y-6">
+          <RelayTrack run={current} view={view} />
+          <OutputPanel run={current} view={view} />
+        </div>
+        <div className="lg:sticky lg:top-8 lg:self-start">
+          <Timeline run={current} />
+        </div>
+      </div>
+    </>
+  );
+}

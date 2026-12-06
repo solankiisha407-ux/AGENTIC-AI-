@@ -1,0 +1,130 @@
+[
+  {
+    "id": "agentic-ai",
+    "title": "Agentic AI",
+    "tags": ["agentic", "agent", "agents", "ai", "autonomous", "llm", "artificial", "intelligence"],
+    "summary": "Agentic AI describes systems where a language model does more than answer a prompt: it plans, calls tools, checks results and decides what to do next until a goal is met.",
+    "keyPoints": [
+      "An agent combines a model with tools, memory and a loop that lets it act more than once.",
+      "Planning and tool calling are what separate an agent from a single chat reply.",
+      "Reliability comes from narrow responsibilities, clear tool contracts and visible logs.",
+      "Human review remains important for actions that are costly or hard to undo."
+    ]
+  },
+  {
+    "id": "multi-agent-orchestration",
+    "title": "Multi-agent orchestration",
+    "tags": ["multi-agent", "orchestration", "orchestrator", "delegation", "coordination", "workflow", "agents"],
+    "summary": "In an orchestrated system a coordinator breaks a task into parts, hands each part to a specialised agent and merges the results into one answer.",
+    "keyPoints": [
+      "A coordinator that owns the plan keeps specialised agents small and easy to test.",
+      "Passing structured results between agents works better than passing long free text.",
+      "Retries, timeouts and partial results should be planned for from the start.",
+      "An event log of every step makes the system explainable and easier to debug."
+    ]
+  },
+  {
+    "id": "tool-calling",
+    "title": "Tool calling in language models",
+    "tags": ["tool", "tools", "function", "calling", "api", "llm", "model"],
+    "summary": "Tool calling lets a model request that the application runs a named function with structured arguments, then continue with the result.",
+    "keyPoints": [
+      "The application, not the model, executes the tool and controls what is allowed.",
+      "Good tool descriptions and strict input schemas reduce wrong calls.",
+      "Giving each agent only the tools it needs limits mistakes and keeps roles clear."
+    ]
+  },
+  {
+    "id": "email-marketing",
+    "title": "Email marketing",
+    "tags": ["email", "newsletter", "marketing", "campaign", "retention", "winback"],
+    "summary": "Email reaches people who already know the brand, which usually makes it one of the lowest-cost channels for repeat purchases.",
+    "keyPoints": [
+      "Segmented sends tend to outperform one message sent to the whole list.",
+      "Subject line, send time and a single clear call to action drive most of the result.",
+      "List health matters: inactive addresses hurt deliverability for everyone else.",
+      "Measure revenue per send as well as opens and clicks."
+    ]
+  },
+  {
+    "id": "marketing-funnel",
+    "title": "Marketing funnel metrics",
+    "tags": ["marketing", "funnel", "conversion", "ctr", "roas", "cpa", "campaign", "advertising", "ads"],
+    "summary": "Campaign performance is usually read as a funnel: impressions lead to clicks, clicks lead to conversions, and conversions produce revenue against spend.",
+    "keyPoints": [
+      "Click-through rate shows how well the message earns attention.",
+      "Conversion rate shows how well the landing experience turns visits into orders.",
+      "Cost per acquisition and return on ad spend connect activity to money.",
+      "A high click rate with a low conversion rate often points to the landing page, not the ad."
+    ]
+  },
+  {
+    "id": "ecommerce-trends",
+    "title": "E-commerce growth patterns",
+    "tags": ["ecommerce", "e-commerce", "online", "retail", "shopping", "sales", "seasonality"],
+    "summary": "Online retail demand is strongly seasonal, with peaks around holidays and promotions, and growth depends on repeat customers as much as new ones.",
+    "keyPoints": [
+      "Seasonality should be separated from underlying growth before judging a trend.",
+      "Return rates and delivery costs can erase gains in top-line revenue.",
+      "Repeat purchase rate is a leading indicator of sustainable growth."
+    ]
+  },
+  {
+    "id": "remote-work",
+    "title": "Remote and hybrid work",
+    "tags": ["remote", "hybrid", "work", "workplace", "team", "productivity", "office"],
+    "summary": "Remote and hybrid work trade commuting time and office cost for a greater need for written communication and deliberate coordination.",
+    "keyPoints": [
+      "Clear written documentation replaces much of what offices handle through conversation.",
+      "Overlapping hours matter more than everyone sharing a full working day.",
+      "Outcomes are easier to manage than activity when people are not co-located.",
+      "New joiners need structured onboarding because learning by observation is limited."
+    ]
+  },
+  {
+    "id": "renewable-energy",
+    "title": "Renewable energy",
+    "tags": ["renewable", "energy", "solar", "wind", "battery", "storage", "grid", "clean"],
+    "summary": "Solar and wind produce power at low running cost but vary with weather, so storage and grid flexibility decide how much of that power is usable.",
+    "keyPoints": [
+      "Output varies by hour and season, which makes storage and transmission essential.",
+      "Costs are dominated by building the plant, not by fuel.",
+      "Pairing generation with batteries smooths supply over the day.",
+      "Grid connection queues and permitting are common bottlenecks."
+    ]
+  },
+  {
+    "id": "electric-vehicles",
+    "title": "Electric vehicles",
+    "tags": ["electric", "vehicle", "vehicles", "ev", "evs", "car", "cars", "charging", "battery"],
+    "summary": "Electric vehicles replace fuel cost with electricity and battery cost, and their convenience depends heavily on charging access.",
+    "keyPoints": [
+      "Running costs are usually lower, while the purchase price depends on battery size.",
+      "Home or workplace charging makes ownership far easier than relying on public chargers.",
+      "Range, charging speed and battery warranty are the main comparison points for buyers."
+    ]
+  },
+  {
+    "id": "customer-retention",
+    "title": "Customer retention",
+    "tags": ["customer", "customers", "retention", "loyalty", "churn", "repeat", "lifetime"],
+    "summary": "Keeping existing customers is usually cheaper than winning new ones, so retention is measured closely alongside acquisition.",
+    "keyPoints": [
+      "Cohort analysis shows whether newer customers stay longer than older ones did.",
+      "The first repeat purchase is the strongest signal of long-term value.",
+      "Service recovery after a problem can raise loyalty when it is handled quickly."
+    ]
+  },
+  {
+    "id": "data-analysis-basics",
+    "title": "Reading a dataset",
+    "tags": ["data", "analysis", "analytics", "statistics", "dataset", "trend", "average", "median"],
+    "summary": "Sound analysis starts with understanding what each row represents, then summarising, comparing groups and checking whether a pattern is larger than normal variation.",
+    "keyPoints": [
+      "Check row counts, missing values and units before calculating anything.",
+      "Use the median alongside the mean when values are skewed.",
+      "Compare like with like: the same period, segment and definition.",
+      "A trend across few data points should be reported with caution."
+    ]
+  }
+]

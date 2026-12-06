@@ -1,0 +1,123 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+@theme {
+  /* Surfaces: deep navy, darkest to lightest */
+  --color-ink-950: #060914;
+  --color-ink-900: #0a0f1f;
+  --color-ink-850: #0e1529;
+  --color-ink-800: #141c36;
+  --color-ink-700: #1d2748;
+  --color-line: #222b4d;
+  /* Text */
+  --color-snow: #eef0fa;
+  --color-mist: #c3c9e2;
+  --color-fog: #8b94b8;
+  /* Accents */
+  --color-iris: #8b5cf6;
+  --color-electric: #4f7dff;
+  --color-aqua: #2dd4e6;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--color-ink-950);
+  color: var(--color-snow);
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Soft ambient light behind the whole app. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60rem 36rem at 12% -10%, rgb(139 92 246 / 0.16), transparent 60%),
+    radial-gradient(50rem 32rem at 105% 15%, rgb(79 125 255 / 0.13), transparent 60%),
+    radial-gradient(40rem 26rem at 50% 115%, rgb(45 212 230 / 0.07), transparent 60%);
+}
+
+::selection {
+  background: rgb(139 92 246 / 0.4);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-electric);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-ink-700) transparent;
+}
+
+.text-gradient {
+  background: linear-gradient(100deg, #c4b5fd 0%, #7ea2ff 55%, #67e8f9 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.bg-accent-gradient {
+  background: linear-gradient(100deg, var(--color-iris), var(--color-electric) 60%, var(--color-aqua));
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes sweep {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(350%);
+  }
+}
+
+@keyframes halo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 45%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 7px transparent;
+  }
+}
+
+.animate-rise {
+  animation: rise 0.4s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.animate-sweep {
+  animation: sweep 1.6s ease-in-out infinite;
+}
+
+.animate-halo {
+  animation: halo 1.8s ease-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rise,
+  .animate-sweep,
+  .animate-halo {
+    animation: none;
+  }
+}
