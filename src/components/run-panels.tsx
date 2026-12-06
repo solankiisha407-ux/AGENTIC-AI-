@@ -87,7 +87,7 @@ export function statusLine(view: RunView): string {
     case "working": {
       if (!view.active) return "Handing over to the next agent";
       const position = view.steps.findIndex((step) => step.id === view.active?.id) + 1;
-      return `${AGENT_BY_ID[view.active.agentId].name} is working (step ${position} of ${view.steps.length})`;
+      return `${AGENT_BY_ID[view.active.agentId].persona.name} is working (step ${position} of ${view.steps.length})`;
     }
     case "done":
       return `Finished${view.durationMs ? ` in ${formatDuration(view.durationMs)}` : ""}`;

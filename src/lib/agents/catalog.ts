@@ -11,8 +11,20 @@ export interface ToolInfo {
   kind: "computed" | "model";
 }
 
+/** The character an agent plays in the conversation. */
+export interface Persona {
+  /** The character's name, e.g. "Sage". */
+  name: string;
+  /** A few words of personality. */
+  trait: string;
+  /** What the character says when it starts work, and when it reports back. */
+  working: string;
+  done: string;
+}
+
 export interface AgentInfo {
   id: AgentId;
+  persona: Persona;
   name: string;
   role: string;
   description: string;
@@ -25,6 +37,12 @@ export interface AgentInfo {
 export const AGENTS: AgentInfo[] = [
   {
     id: "research",
+    persona: {
+      name: "Sage",
+      trait: "Curious and thorough. Never takes the first answer for granted.",
+      working: "Let me look into that.",
+      done: "Here's what I found.",
+    },
     name: "Research Agent",
     role: "Finds and condenses background knowledge",
     description:
@@ -47,6 +65,12 @@ export const AGENTS: AgentInfo[] = [
   },
   {
     id: "analyst",
+    persona: {
+      name: "Digit",
+      trait: "Precise and calm. Happiest inside a spreadsheet.",
+      working: "Running the numbers.",
+      done: "The numbers are in.",
+    },
     name: "Data Analyst Agent",
     role: "Turns tabular data into statistics and trends",
     description:
@@ -74,6 +98,12 @@ export const AGENTS: AgentInfo[] = [
   },
   {
     id: "marketing",
+    persona: {
+      name: "Pitch",
+      trait: "Energetic and direct. Always chasing the best return.",
+      working: "Checking how the campaigns performed.",
+      done: "Here's how the campaigns stack up.",
+    },
     name: "Marketing Agent",
     role: "Scores campaign performance",
     description:
@@ -101,6 +131,12 @@ export const AGENTS: AgentInfo[] = [
   },
   {
     id: "writer",
+    persona: {
+      name: "Quill",
+      trait: "A calm wordsmith who likes things clear and short.",
+      working: "Drafting this now.",
+      done: "The draft is ready.",
+    },
     name: "Content Writer Agent",
     role: "Drafts structured documents",
     description:
@@ -123,6 +159,12 @@ export const AGENTS: AgentInfo[] = [
   },
   {
     id: "report",
+    persona: {
+      name: "Atlas",
+      trait: "Organised and steady. Ties everyone's work together.",
+      working: "Pulling everyone's work together.",
+      done: "It's all in one report now.",
+    },
     name: "Report Generator Agent",
     role: "Combines every agent's work into one report",
     description:
@@ -144,6 +186,15 @@ export const AGENTS: AgentInfo[] = [
     sampleTask: "Create a full report on sales and marketing campaign performance",
   },
 ];
+
+/** NEWUS itself: the orchestrator, and the one who talks to the user. */
+export const NEWUS = { name: "NEWUS", role: "Team lead", accent: "#8b5cf6" } as const;
+
+/** "Research Agent" → "Research". */
+export const shortRole = (agent: AgentInfo) => agent.name.replace(" Agent", "");
+
+/** "Sage (Research)": how an agent is named in logs and status lines. */
+export const whoIs = (agent: AgentInfo) => `${agent.persona.name} (${shortRole(agent)})`;
 
 export const AGENT_BY_ID: Record<AgentId, AgentInfo> = Object.fromEntries(
   AGENTS.map((agent) => [agent.id, agent]),

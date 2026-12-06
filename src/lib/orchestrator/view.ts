@@ -1,5 +1,5 @@
 // Turns a run's raw event list into the shapes the interface displays.
-import { AGENT_BY_ID } from "@/lib/agents/catalog";
+import { AGENT_BY_ID, whoIs } from "@/lib/agents/catalog";
 import type { AgentId, Origin, Plan, RunEvent, RunRecord } from "./types";
 
 export interface ToolCallView {
@@ -19,6 +19,7 @@ export interface StepView {
   attempts: number;
   tools: ToolCallView[];
   output?: string;
+  highlights?: string[];
   origin?: Origin;
   durationMs?: number;
   error?: string;
@@ -103,6 +104,7 @@ export function buildRunView(run: RunRecord | null): RunView {
         if (step) {
           step.status = "completed";
           step.output = event.output;
+          step.highlights = event.highlights;
           step.origin = event.origin ?? (event.simulated ? "simulated" : "computed");
           step.durationMs = event.durationMs;
         }
@@ -179,13 +181,13 @@ export function describeEvent(event: RunEvent): EventLine {
       return {
         label: "Plan",
         title: `Orchestrator selected ${event.plan.steps.length} ${event.plan.steps.length === 1 ? "agent" : "agents"}`,
-        detail: event.plan.steps.map((step) => AGENT_BY_ID[step.agentId].name).join(" → "),
+        detail: event.plan.steps.map((step) => whoIs(AGENT_BY_ID[step.agentId])).join(" → "),
         tone: "active",
       };
     case "agent_started":
       return {
         label: "Agent",
-        title: `${AGENT_BY_ID[event.agentId].name} started${event.attempt > 1 ? ` (attempt ${event.attempt})` : ""}`,
+        title: `${whoIs(AGENT_BY_ID[event.agentId])} started${event.attempt > 1 ? ` (attempt ${event.attempt})` : ""}`,
         detail: event.instruction,
         tone: "active",
         agentId: event.agentId,
@@ -203,7 +205,7 @@ export function describeEvent(event: RunEvent): EventLine {
     case "agent_retry":
       return {
         label: "Retry",
-        title: `Retrying ${AGENT_BY_ID[event.agentId].name}`,
+        title: `Retrying ${whoIs(AGENT_BY_ID[event.agentId])}`,
         detail: `Attempt ${event.nextAttempt} after: ${event.error}`,
         tone: "warn",
         agentId: event.agentId,
@@ -211,7 +213,7 @@ export function describeEvent(event: RunEvent): EventLine {
     case "agent_completed":
       return {
         label: "Agent",
-        title: `${AGENT_BY_ID[event.agentId].name} finished`,
+        title: `${whoIs(AGENT_BY_ID[event.agentId])} finished`,
         detail: `${formatDuration(event.durationMs)}${
           { ai: " · includes AI-written text", simulated: " · includes simulated text", computed: " · computed from sample data" }[
             event.origin ?? (event.simulated ? "simulated" : "computed")
@@ -223,7 +225,7 @@ export function describeEvent(event: RunEvent): EventLine {
     case "agent_failed":
       return {
         label: "Agent",
-        title: `${AGENT_BY_ID[event.agentId].name} failed`,
+        title: `${whoIs(AGENT_BY_ID[event.agentId])} failed`,
         detail: event.error,
         tone: "error",
         agentId: event.agentId,

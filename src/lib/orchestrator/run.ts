@@ -144,6 +144,7 @@ export async function runOrchestration(
           stepId: step.id,
           agentId: step.agentId,
           output: output.output,
+          highlights: output.highlights,
           origin: output.origin,
           simulated: output.origin === "simulated",
           durationMs: Date.now() - agentStarted,

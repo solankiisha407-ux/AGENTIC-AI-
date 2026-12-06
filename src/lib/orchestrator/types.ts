@@ -53,6 +53,8 @@ export type RunEvent = EventBase &
         stepId: string;
         agentId: AgentId;
         output: string;
+        /** Short findings shown in the agent's chat bubble. Missing on older saved runs. */
+        highlights?: string[];
         /** Missing on runs saved before live mode existed; `simulated` covers those. */
         origin?: Origin;
         simulated: boolean;

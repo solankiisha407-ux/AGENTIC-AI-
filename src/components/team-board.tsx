@@ -3,7 +3,7 @@
 import { AGENTS, type AgentInfo } from "@/lib/agents/catalog";
 import type { AgentId, RunRecord } from "@/lib/orchestrator/types";
 import { formatDuration, type RunView, type StepView, type Tone } from "@/lib/orchestrator/view";
-import { AgentIcon, OrchestratorIcon } from "./icons";
+import { Avatar } from "./characters";
 import { statusLine } from "./run-panels";
 import { Badge, StatusBadge } from "./ui";
 
@@ -66,7 +66,7 @@ function AgentRow({
   } else if (state === "failed") detail = step?.error ?? "Could not complete its step";
   else if (state === "queued") detail = "Waiting for its turn";
   else if (state === "skipped") detail = "Not used this time";
-  else detail = agent.role;
+  else detail = agent.persona.trait;
 
   return (
     <li
@@ -79,11 +79,8 @@ function AgentRow({
         boxShadow: state === "working" ? `0 0 26px -10px ${agent.accent}` : undefined,
       }}
     >
-      <span
-        className={`relative grid size-9 shrink-0 place-items-center rounded-lg ${state === "working" ? "animate-halo" : ""}`}
-        style={{ color: agent.accent, backgroundColor: `color-mix(in srgb, ${agent.accent} 16%, transparent)` }}
-      >
-        <AgentIcon agentId={agent.id} className="size-[1.1rem]" />
+      <span className="relative shrink-0">
+        <Avatar who={agent.id} color={agent.accent} lively={state === "working"} className="size-10" />
         {order ? (
           <span
             className="absolute -right-1.5 -top-1.5 grid size-[1.1rem] place-items-center rounded-full text-[0.6rem] font-bold text-ink-950"
@@ -96,7 +93,9 @@ function AgentRow({
       </span>
 
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-snow">{agent.name.replace(" Agent", "")}</p>
+        <p className="truncate text-sm font-medium text-snow">
+          {agent.persona.name} <span className="font-normal text-fog">· {agent.name.replace(" Agent", "")}</span>
+        </p>
         <p className={`truncate text-xs ${state === "working" ? "font-mono text-cyan-200" : state === "failed" ? "text-rose-200" : "text-fog"}`}>
           {detail}
         </p>
@@ -105,7 +104,7 @@ function AgentRow({
       {manual ? (
         <label className={`flex shrink-0 items-center gap-1.5 text-xs ${locked ? "text-fog" : "cursor-pointer text-mist"}`}>
           <input type="checkbox" checked={picked} disabled={locked} onChange={onToggle} className="size-4 accent-violet-500" />
-          <span className="sr-only">Include {agent.name}</span>
+          <span className="sr-only">Include {agent.persona.name}</span>
         </label>
       ) : (
         <span className="shrink-0">
@@ -155,16 +154,10 @@ export function TeamBoard({
   return (
     <section className="rounded-2xl border border-line bg-ink-900/70 p-4 backdrop-blur-sm" aria-label="Agent team">
       <div className="flex items-start gap-3">
-        <span
-          className={`grid size-10 shrink-0 place-items-center rounded-xl border border-iris/50 bg-iris/15 text-violet-300 ${
-            view.phase === "planning" ? "animate-halo" : ""
-          }`}
-        >
-          <OrchestratorIcon />
-        </span>
+        <Avatar who="newus" lively={view.phase === "planning"} className="size-11" />
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-snow">Agent team</h2>
+            <h2 className="text-sm font-semibold text-snow">The team</h2>
             {run ? <StatusBadge status={run.status} /> : <Badge>Idle</Badge>}
           </div>
           <p className="mt-0.5 text-xs leading-5 text-fog" aria-live="polite">

@@ -21,6 +21,21 @@ Numbers are always calculated by code, never by the model. The interface labels 
 
 If a model call fails (rate limit, timeout, bad key), that step falls back to its template, is labelled **Simulated**, and the run still finishes.
 
+## The team
+
+Each agent is a character with a name, a face and a personality, and a task plays out as a team conversation: NEWUS hands the work out by name, each agent joins the chat with its own bubble and reports its findings, and NEWUS gives the combined answer.
+
+| Character | Role | Personality |
+| --- | --- | --- |
+| **NEWUS** | Team lead (orchestrator) | Talks to you, decides who is needed |
+| **Sage** | Research Agent | Curious and thorough |
+| **Digit** | Data Analyst Agent | Precise, happiest in a spreadsheet |
+| **Pitch** | Marketing Agent | Energetic, chases the best return |
+| **Quill** | Content Writer Agent | Calm wordsmith |
+| **Atlas** | Report Generator Agent | Organised, ties everything together |
+
+The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
+
 ## Conversation and memory
 
 The workspace is a chat window. Your messages and the answers stack in order, with the message box fixed at the bottom and the agent team in a panel beside it.

@@ -2,7 +2,8 @@
 
 import { useRouter } from "next/navigation";
 import { AGENTS } from "@/lib/agents/catalog";
-import { AgentIcon, ArrowIcon } from "../icons";
+import { Avatar } from "../characters";
+import { ArrowIcon } from "../icons";
 import { useRun } from "../run-provider";
 import { buttonClasses, OriginBadge, PageHeader, Panel } from "../ui";
 
@@ -20,23 +21,21 @@ export function MarketplaceScreen() {
     <>
       <PageHeader
         eyebrow="Agent Marketplace"
-        title="Five specialists, each with its own tools"
-        description="An agent can only call the tools listed on its card. The orchestrator enforces that, which keeps responsibilities separate."
+        title="Meet the team"
+        description="Five specialists, each with its own character and its own tools. An agent can only call the tools on its card; NEWUS, the team lead, enforces that."
       />
 
       <div className="grid gap-5 md:grid-cols-2">
         {AGENTS.map((agent) => (
           <Panel key={agent.id} as="article" className="flex flex-col p-6 transition hover:border-ink-700">
             <div className="flex items-start gap-4">
-              <span
-                className="grid size-11 shrink-0 place-items-center rounded-xl"
-                style={{ color: agent.accent, backgroundColor: `color-mix(in srgb, ${agent.accent} 14%, transparent)` }}
-              >
-                <AgentIcon agentId={agent.id} />
-              </span>
+              <Avatar who={agent.id} color={agent.accent} className="size-14" />
               <div className="min-w-0">
-                <h2 className="text-base font-semibold text-snow">{agent.name}</h2>
-                <p className="mt-0.5 text-sm text-fog">{agent.role}</p>
+                <h2 className="text-lg font-semibold" style={{ color: agent.accent }}>
+                  {agent.persona.name}
+                </h2>
+                <p className="text-sm font-medium text-snow">{agent.name}</p>
+                <p className="mt-1 text-sm text-fog">{agent.persona.trait}</p>
               </div>
             </div>
 
