@@ -70,9 +70,10 @@ export function Markdown({ source }: { source: string }) {
         </blockquote>,
       );
       i++;
-    } else if (line.startsWith("- ")) {
+    } else if (/^(-|\d+\.) /.test(line)) {
+      // Numbered lists from AI models are shown as plain bullets.
       const items: string[] = [];
-      while (i < lines.length && lines[i].startsWith("- ")) items.push(lines[i++].slice(2));
+      while (i < lines.length && /^(-|\d+\.) /.test(lines[i])) items.push(lines[i++].replace(/^(-|\d+\.) /, ""));
       blocks.push(
         <ul key={key} className="space-y-2">
           {items.map((item, index) => (

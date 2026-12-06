@@ -1,6 +1,13 @@
 import "server-only";
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
+import type { Origin } from "@/lib/llm/types";
 import type { AgentResult, ToolImpl } from "./types";
+
+const ORIGIN_TEXT: Record<Origin, string> = {
+  computed: "Computed from sample data",
+  ai: "Written by an AI model",
+  simulated: "Simulated with a template",
+};
 
 export interface Collected {
   sections: AgentResult[];
@@ -43,10 +50,10 @@ export const compileReport: ToolImpl = async (input, env) => {
     "| --- | --- | --- |",
     ...collected.sections.map(
       (section) =>
-        `| ${AGENT_BY_ID[section.agentId].name} | ${section.title} | ${section.simulated ? "Includes simulated text" : "Computed from sample data"} |`,
+        `| ${AGENT_BY_ID[section.agentId].name} | ${section.title} | ${ORIGIN_TEXT[section.origin]} |`,
     ),
     "",
-    `> Produced in ${env.llm.live ? "live" : "mock"} mode. All datasets are fictional samples bundled with the project.`,
+    `> Produced in ${env.llm.live ? `live mode with ${env.llm.label} (${env.llm.model})` : "mock mode"}. All datasets are fictional samples bundled with the project.`,
   );
 
   const data: CompiledReport = { text: lines.join("\n") };

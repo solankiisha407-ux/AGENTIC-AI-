@@ -8,7 +8,8 @@ import { buttonClasses, OriginBadge, PageHeader, Panel } from "../ui";
 
 export function MarketplaceScreen() {
   const router = useRouter();
-  const { setDraft } = useRun();
+  const { setDraft, provider } = useRun();
+  const live = provider?.active.live ?? false;
 
   const trySample = (task: string) => {
     setDraft(task);
@@ -57,7 +58,7 @@ export function MarketplaceScreen() {
                     <p className="font-mono text-xs text-cyan-200">{tool.name}</p>
                     <p className="mt-0.5 text-xs leading-5 text-fog">{tool.description}</p>
                   </div>
-                  <OriginBadge simulated={tool.kind === "simulated"} />
+                  <OriginBadge origin={tool.kind === "computed" ? "computed" : live ? "ai" : "simulated"} />
                 </li>
               ))}
             </ul>
@@ -74,15 +75,21 @@ export function MarketplaceScreen() {
           <dl className="mt-4 space-y-4 text-sm leading-6">
             <div className="flex items-start gap-3">
               <dt className="pt-0.5">
-                <OriginBadge simulated={false} />
+                <OriginBadge origin="computed" />
               </dt>
               <dd className="text-mist">The tool runs real code on the bundled sample data. The numbers are calculated, not written in advance.</dd>
             </div>
             <div className="flex items-start gap-3">
               <dt className="pt-0.5">
-                <OriginBadge simulated />
+                <OriginBadge origin="ai" />
               </dt>
-              <dd className="text-mist">A template stands in for an AI model. This becomes a real model call once a provider is connected.</dd>
+              <dd className="text-mist">The tool asks the connected AI model. The text is written by the model and should be checked like any AI output.</dd>
+            </div>
+            <div className="flex items-start gap-3">
+              <dt className="pt-0.5">
+                <OriginBadge origin="simulated" />
+              </dt>
+              <dd className="text-mist">No AI model is connected, or its call failed, so a template stands in for the model.</dd>
             </div>
           </dl>
         </Panel>

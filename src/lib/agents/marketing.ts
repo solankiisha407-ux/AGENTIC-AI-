@@ -48,6 +48,6 @@ export const runMarketingAgent: AgentRunner = async (ctx) => {
         ? [`${ranking.flags.length} campaign${ranking.flags.length === 1 ? "" : "s"} flagged for attention: ${ranking.flags.map((f) => f.campaign).join(", ")}.`]
         : []),
     ],
-    simulated: false,
+    origin: "computed",
   };
 };

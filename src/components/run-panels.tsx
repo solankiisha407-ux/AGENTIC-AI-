@@ -13,7 +13,13 @@ import {
 } from "@/lib/orchestrator/view";
 import { AgentIcon, CheckIcon, CopyIcon, CrossIcon, OrchestratorIcon } from "./icons";
 import { Markdown } from "./markdown";
-import { Badge, buttonClasses, Panel, PanelHeader, StatusBadge } from "./ui";
+import { Badge, buttonClasses, ORIGIN_TONE, Panel, PanelHeader, StatusBadge } from "./ui";
+
+const OUTPUT_LABEL = {
+  computed: "Computed from sample data",
+  ai: "Includes AI-written text",
+  simulated: "Includes simulated text",
+} as const;
 
 /* ------------------------------------------------------------------ */
 /* Relay track: orchestrator → selected agents → response              */
@@ -285,9 +291,7 @@ export function OutputPanel({ run, view }: { run: RunRecord | null; view: RunVie
       <PanelHeader title="Final output" hint="The combined response from every agent that ran">
         <div className="flex items-center gap-2">
           {run?.output ? (
-            <Badge tone={view.simulated ? "warn" : "success"}>
-              {view.simulated ? "Includes simulated text" : "Computed from sample data"}
-            </Badge>
+            <Badge tone={ORIGIN_TONE[view.origin]}>{OUTPUT_LABEL[view.origin]}</Badge>
           ) : null}
           <button type="button" onClick={copy} disabled={!run?.output} className={buttonClasses.secondary}>
             {copied ? <CheckIcon className="size-4" /> : <CopyIcon className="size-4" />}

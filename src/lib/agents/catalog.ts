@@ -5,10 +5,10 @@ export interface ToolInfo {
   name: string;
   description: string;
   /**
-   * "computed": the tool really runs on the sample data.
-   * "simulated": a template stands in for what an AI model will do once a provider is connected.
+   * "computed": the tool really runs code on the sample data.
+   * "model": the tool asks the AI model. In mock mode a template stands in for the model.
    */
-  kind: "computed" | "simulated";
+  kind: "computed" | "model";
 }
 
 export interface AgentInfo {
@@ -28,7 +28,7 @@ export const AGENTS: AgentInfo[] = [
     name: "Research Agent",
     role: "Finds and condenses background knowledge",
     description:
-      "Searches the offline notes library for material related to the task and condenses what it finds into key points other agents can build on.",
+      "Searches the offline notes library for material related to the task and condenses what it finds into key points. With an AI provider connected it can also answer from the model’s general knowledge.",
     capabilities: ["Topic lookup", "Source matching", "Key-point summaries"],
     tools: [
       {
@@ -38,8 +38,8 @@ export const AGENTS: AgentInfo[] = [
       },
       {
         name: "summarise_findings",
-        description: "Condenses matched notes into a short briefing.",
-        kind: "simulated",
+        description: "Asks the AI model to turn the matched notes, or its own knowledge, into a briefing.",
+        kind: "model",
       },
     ],
     accent: "#a78bfa",
@@ -114,8 +114,8 @@ export const AGENTS: AgentInfo[] = [
       },
       {
         name: "draft_document",
-        description: "Writes the document from the outline.",
-        kind: "simulated",
+        description: "Asks the AI model to write the document from the outline and findings.",
+        kind: "model",
       },
     ],
     accent: "#818cf8",

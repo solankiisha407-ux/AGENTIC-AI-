@@ -1,5 +1,7 @@
 import "server-only";
 import notes from "@/data/knowledge.json";
+import { tidyModelMarkdown } from "@/lib/llm/format";
+import type { Origin } from "@/lib/llm/types";
 import type { ToolImpl } from "./types";
 
 export interface Note {
@@ -12,7 +14,9 @@ export interface Note {
 
 export interface Briefing {
   text: string;
-  simulated: boolean;
+  origin: Origin;
+  /** The model that wrote the briefing, when one did. */
+  model?: string;
 }
 
 const STOP_WORDS = new Set([
@@ -48,22 +52,44 @@ export const searchNotes: ToolImpl = async (input) => {
   };
 };
 
+const FORMAT_RULES =
+  "Format: Markdown using only '### ' headings and '- ' bullet points. No tables, no '#' or '##' headings. At most 250 words.";
+
 export const summariseFindings: ToolImpl = async (input, env) => {
   const matches = (Array.isArray(input.notes) ? input.notes : []) as Note[];
 
+  // Template used in mock mode, and as the fallback if the model call fails.
   const mockResponse = matches
     .map((note) => [`### ${note.title}`, note.summary, "", ...note.keyPoints.map((point) => `- ${point}`)].join("\n"))
     .join("\n\n");
 
-  const result = await env.llm.complete({
-    system: "You are a research assistant. Condense the supplied notes into a clear briefing. Use only the notes.",
-    prompt: `Task: ${env.task}\n\nNotes:\n${JSON.stringify(matches, null, 2)}`,
-    mockResponse,
-  });
+  const result = matches.length
+    ? await env.llm.complete({
+        system: `You are a research assistant. Write a briefing that answers the task using only the supplied notes. Do not add facts that are not in the notes. ${FORMAT_RULES}`,
+        prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}\n\nNotes:\n${JSON.stringify(matches, null, 2)}`,
+        mockResponse,
+      })
+    : await env.llm.complete({
+        system: `You are a research assistant. No source notes are available, so write a briefing from your general knowledge. Be accurate and cautious: do not invent statistics, dates, quotes or citations, and say so plainly when something is uncertain or may be out of date. ${FORMAT_RULES}`,
+        prompt: `Task: ${env.task}\nYour assignment: ${env.instruction}`,
+        mockResponse,
+      });
 
-  const data: Briefing = { text: result.text, simulated: result.simulated };
-  return {
-    summary: `Condensed ${matches.length} notes into a briefing${result.simulated ? " (template, no model call)" : ""}`,
-    data,
+  const data: Briefing = {
+    text: result.simulated ? result.text : tidyModelMarkdown(result.text),
+    origin: result.simulated ? "simulated" : "ai",
+    model: result.simulated ? undefined : result.model,
   };
+
+  let summary: string;
+  if (!result.simulated) {
+    summary = matches.length
+      ? `${result.model} condensed ${matches.length} notes into a briefing`
+      : `${result.model} wrote a briefing from general knowledge (no notes matched)`;
+  } else if (result.fallbackReason) {
+    summary = `Model call failed (${result.fallbackReason}); used the template instead`;
+  } else {
+    summary = `Condensed ${matches.length} notes into a briefing (template, no model call)`;
+  }
+  return { summary, data };
 };

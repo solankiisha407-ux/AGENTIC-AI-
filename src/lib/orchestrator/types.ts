@@ -1,4 +1,7 @@
 // Shared types for the orchestration engine. Safe to import from both server and client code.
+import type { Origin } from "@/lib/llm/types";
+
+export type { Origin };
 
 export type AgentId = "research" | "analyst" | "marketing" | "writer" | "report";
 
@@ -46,6 +49,8 @@ export type RunEvent = EventBase &
         stepId: string;
         agentId: AgentId;
         output: string;
+        /** Missing on runs saved before live mode existed; `simulated` covers those. */
+        origin?: Origin;
         simulated: boolean;
         durationMs: number;
       }

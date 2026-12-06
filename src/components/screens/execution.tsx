@@ -40,7 +40,7 @@ function StepCard({ step, index }: { step: StepView; index: number }) {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {step.attempts > 1 ? <Badge tone="warn">{step.attempts} attempts</Badge> : null}
-          {step.simulated !== undefined ? <OriginBadge simulated={step.simulated} /> : null}
+          {step.origin ? <OriginBadge origin={step.origin} /> : null}
           <Badge tone={STEP_TONE[step.status]}>
             {STEP_LABEL[step.status]}
             {step.durationMs !== undefined ? ` · ${formatDuration(step.durationMs)}` : ""}

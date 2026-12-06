@@ -1,6 +1,6 @@
 // Turns a run's raw event list into the shapes the interface displays.
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
-import type { AgentId, Plan, RunEvent, RunRecord } from "./types";
+import type { AgentId, Origin, Plan, RunEvent, RunRecord } from "./types";
 
 export interface ToolCallView {
   tool: string;
@@ -19,7 +19,7 @@ export interface StepView {
   attempts: number;
   tools: ToolCallView[];
   output?: string;
-  simulated?: boolean;
+  origin?: Origin;
   durationMs?: number;
   error?: string;
 }
@@ -35,8 +35,8 @@ export interface RunView {
   progress: number;
   toolCalls: number;
   retries: number;
-  /** True when any agent output includes template text. */
-  simulated: boolean;
+  /** Overall label for the run: AI text outranks template text, which outranks computed. */
+  origin: Origin;
   durationMs?: number;
   provider?: string;
 }
@@ -48,7 +48,7 @@ export const EMPTY_VIEW: RunView = {
   progress: 0,
   toolCalls: 0,
   retries: 0,
-  simulated: false,
+  origin: "computed",
 };
 
 export function buildRunView(run: RunRecord | null): RunView {
@@ -99,7 +99,7 @@ export function buildRunView(run: RunRecord | null): RunView {
         if (step) {
           step.status = "completed";
           step.output = event.output;
-          step.simulated = event.simulated;
+          step.origin = event.origin ?? (event.simulated ? "simulated" : "computed");
           step.durationMs = event.durationMs;
         }
         break;
@@ -141,7 +141,11 @@ export function buildRunView(run: RunRecord | null): RunView {
     progress,
     toolCalls,
     retries,
-    simulated: steps.some((step) => step.simulated),
+    origin: steps.some((step) => step.origin === "ai")
+      ? "ai"
+      : steps.some((step) => step.origin === "simulated")
+        ? "simulated"
+        : "computed",
     durationMs: run.finishedAt ? run.finishedAt - run.startedAt : undefined,
     provider,
   };
@@ -199,7 +203,11 @@ export function describeEvent(event: RunEvent): EventLine {
       return {
         label: "Agent",
         title: `${AGENT_BY_ID[event.agentId].name} finished`,
-        detail: `${formatDuration(event.durationMs)}${event.simulated ? " · includes simulated text" : " · computed from sample data"}`,
+        detail: `${formatDuration(event.durationMs)}${
+          { ai: " · includes AI-written text", simulated: " · includes simulated text", computed: " · computed from sample data" }[
+            event.origin ?? (event.simulated ? "simulated" : "computed")
+          ]
+        }`,
         tone: "success",
         agentId: event.agentId,
       };

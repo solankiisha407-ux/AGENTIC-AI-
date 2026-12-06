@@ -38,7 +38,8 @@ function Wordmark() {
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { isRunning } = useRun();
+  const { isRunning, provider } = useRun();
+  const live = provider?.active.live ?? false;
 
   return (
     <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-line bg-ink-900/60 px-4 py-6 backdrop-blur lg:flex">
@@ -71,10 +72,14 @@ export function Sidebar() {
 
       <div className="rounded-xl border border-line bg-ink-850 p-3.5">
         <p className="flex items-center gap-2 text-xs font-medium text-snow">
-          <span className="size-1.5 rounded-full bg-amber-300" aria-hidden="true" />
-          Mock mode
+          <span className={`size-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-300"}`} aria-hidden="true" />
+          {live ? `Live AI · ${provider?.active.label}` : "Mock mode"}
         </p>
-        <p className="mt-1.5 text-xs leading-5 text-fog">No API key in use. Writing is simulated; data analysis is real.</p>
+        <p className="mt-1.5 break-words text-xs leading-5 text-fog">
+          {live
+            ? `Planning and writing use ${provider?.active.model}. Data analysis is computed by code.`
+            : "No API key in use. Writing is simulated; data analysis is real."}
+        </p>
       </div>
     </aside>
   );
@@ -82,12 +87,15 @@ export function Sidebar() {
 
 export function MobileNav() {
   const pathname = usePathname();
+  const { provider } = useRun();
 
   return (
     <div className="sticky top-0 z-20 border-b border-line bg-ink-950/90 backdrop-blur lg:hidden">
       <div className="flex items-center justify-between px-4 pt-4">
         <Wordmark />
-        <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-fog">Mock mode</span>
+        <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-fog">
+          {provider?.active.live ? "Live AI" : "Mock mode"}
+        </span>
       </div>
       <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 py-3">
         {LINKS.map(({ href, label }) => {

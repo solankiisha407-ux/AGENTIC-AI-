@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { RunStatus } from "@/lib/orchestrator/types";
+import type { Origin, RunStatus } from "@/lib/orchestrator/types";
 import { STATUS_LABEL, type Tone } from "@/lib/orchestrator/view";
 
 export function Panel({
@@ -89,9 +89,13 @@ export function StatusBadge({ status }: { status: RunStatus }) {
   return <Badge tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Badge>;
 }
 
-/** Marks whether content was really computed or is a stand-in for a future AI model call. */
-export function OriginBadge({ simulated }: { simulated: boolean }) {
-  return simulated ? <Badge tone="warn">Simulated</Badge> : <Badge tone="success">Computed</Badge>;
+export const ORIGIN_TONE: Record<Origin, Tone> = { computed: "success", ai: "active", simulated: "warn" };
+
+const ORIGIN_LABEL: Record<Origin, string> = { computed: "Computed", ai: "AI-generated", simulated: "Simulated" };
+
+/** Marks whether content was computed by code, written by an AI model, or simulated with a template. */
+export function OriginBadge({ origin }: { origin: Origin }) {
+  return <Badge tone={ORIGIN_TONE[origin]}>{ORIGIN_LABEL[origin]}</Badge>;
 }
 
 export function EmptyState({

@@ -10,6 +10,8 @@ export interface AgentContext {
   instruction: string;
   /** Results from agents that already finished. */
   previous: AgentResult[];
+  /** True when a real AI model is connected. */
+  live: boolean;
   /** Runs one of this agent's tools. Calling a tool the agent does not own throws. */
   callTool<T>(name: string, input?: Record<string, unknown>): Promise<T>;
 }

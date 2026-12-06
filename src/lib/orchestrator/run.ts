@@ -54,11 +54,11 @@ export async function runOrchestration(
   const task = request.task.trim();
   const title = titleFromTask(task);
 
-  send({ type: "run_started", runId: crypto.randomUUID(), task, mode: llm.live ? "live" : "mock", provider: llm.label });
+  send({ type: "run_started", runId: crypto.randomUUID(), task, mode: llm.live ? "live" : "mock", provider: llm.model ? `${llm.label} · ${llm.model}` : llm.label });
 
-  // 1. Understand the task and decide who is needed.
-  await pause(pace.plan);
-  const plan = createPlan(task);
+  // 1. Understand the task and decide who is needed. (A live model takes its own time.)
+  if (!llm.live) await pause(pace.plan);
+  const plan = await createPlan(task, llm);
   send({ type: "plan_created", plan });
 
   const results: AgentResult[] = [];
@@ -69,13 +69,14 @@ export async function runOrchestration(
   for (const step of plan.steps) {
     const info = AGENT_BY_ID[step.agentId];
     const allowedTools = new Set(info.tools.map((tool) => tool.name));
-    const env: ToolEnv = { task, previous: results, llm };
+    const env: ToolEnv = { task, instruction: step.instruction, previous: results, llm };
 
     const ctx: AgentContext = {
       task,
       title,
       instruction: step.instruction,
       previous: results,
+      live: llm.live,
       async callTool<T>(name: string, input: Record<string, unknown> = {}): Promise<T> {
         const tool = TOOLS[name];
         if (!tool || !allowedTools.has(name)) {
@@ -128,7 +129,8 @@ export async function runOrchestration(
           stepId: step.id,
           agentId: step.agentId,
           output: output.output,
-          simulated: output.simulated,
+          origin: output.origin,
+          simulated: output.origin === "simulated",
           durationMs: Date.now() - agentStarted,
         });
         break;

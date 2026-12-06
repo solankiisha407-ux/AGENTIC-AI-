@@ -2,22 +2,24 @@
 
 A multi-agent AI workspace. You describe a task; an orchestrator works out which specialist agents are needed, hands each one a sub-task, watches their tool calls, recovers from failures and combines the results into one response.
 
-This is an independent personal project. It uses only fictional sample data and free, open-source tools. It needs no API key, no database and no cloud account to run.
+This is an independent personal project. It uses only fictional sample data and free, open-source tools. It runs with no API key at all (mock mode), and switches to a real AI model when a free Groq or OpenRouter key is added (live mode).
 
-## What works today (version 1, mock mode)
+## What is real and what is simulated
 
-| Part | Status |
-| --- | --- |
-| Orchestrator: plan, delegate, collect, retry, combine | Real |
-| Streaming of every step to the browser | Real |
-| Data Analyst Agent: CSV loading, statistics, trend detection | Real, computed on `src/data/sales.csv` |
-| Marketing Agent: CTR, conversion rate, CPA, ROAS, ranking | Real, computed on `src/data/campaigns.csv` |
-| Report Generator Agent: collecting and assembling outputs | Real |
-| Research Agent: lookup | Real keyword search, but over a small offline notes file, not the web |
-| Research summaries and Content Writer drafts | **Simulated** with templates until an AI provider is connected |
-| Task planning | **Simulated** with keyword rules; a model will replace it later |
+| Part | Mock mode (no key) | Live mode (free key) |
+| --- | --- | --- |
+| Orchestration: delegate, collect, retry, combine | Real | Real |
+| Streaming of every step to the browser | Real | Real |
+| Task planning (which agents to use) | Keyword rules | **AI model** |
+| Data Analyst Agent: statistics and trends | Computed on `src/data/sales.csv` | Same, computed by code |
+| Marketing Agent: CTR, conversion rate, CPA, ROAS | Computed on `src/data/campaigns.csv` | Same, computed by code |
+| Research Agent | Keyword search over offline notes; template summary | **AI model** condenses the notes, or answers from its own knowledge when no note matches |
+| Content Writer Agent | Template | **AI model** writes from the other agents' findings |
+| Report Generator Agent | Assembled by code | Assembled by code |
 
-The interface labels every tool and every output as **Computed** or **Simulated**, so it is always clear which is which.
+Numbers are always calculated by code, never by the model. The interface labels every tool and output as **Computed**, **AI-generated** or **Simulated**.
+
+If a model call fails (rate limit, timeout, bad key), that step falls back to its template, is labelled **Simulated**, and the run still finishes.
 
 ## Run it locally
 
@@ -38,12 +40,31 @@ npm run build   # production build
 npm start       # serve the production build
 ```
 
+## Switch on live AI (free)
+
+1. Create a free key at https://console.groq.com/keys (or https://openrouter.ai/keys).
+2. Copy `.env.example` to `.env.local` and paste the key after `GROQ_API_KEY=`.
+3. Restart `npm run dev`. The sidebar changes from "Mock mode" to "Live AI".
+
+On Vercel, add the same variable under **Project → Settings → Environment Variables**, then redeploy.
+
+| Variable | Purpose |
+| --- | --- |
+| `NEWUS_LLM_PROVIDER` | `auto` (default), `groq`, `openrouter` or `mock`. `auto` uses whichever key is set. |
+| `GROQ_API_KEY` | Free Groq key. Default model: `llama-3.3-70b-versatile`. |
+| `OPENROUTER_API_KEY` | Free OpenRouter key. Default model: `openrouter/free`. |
+| `NEWUS_LLM_MODEL` | Optional model override. |
+
+Keys are read on the server only. They are never given a `NEXT_PUBLIC_` prefix, never sent to the browser and never committed: `.env*` files are ignored by git, except `.env.example`.
+
+A public deployment with a key lets any visitor use your free quota. Free tiers have rate limits rather than charges, so the cost of misuse is a temporarily exhausted quota, during which the app falls back to templates.
+
 ### Things to try
 
 1. **"Analyse the sales data, evaluate marketing campaign performance and create a full report"** uses three agents.
-2. **Settings → Inject a tool failure**, then run any task: the first tool call fails, and the orchestrator retries the agent.
-3. **Execution Center** shows each agent's instruction, tool calls and output for the run.
-4. **Task History → Open** reloads a past run from the browser's local storage.
+2. In live mode, ask something general such as **"Explain how solar panels work"**: the planner picks the Research Agent and the model answers.
+3. **Settings → Inject a tool failure**, then run any task: the first tool call fails, and the orchestrator retries the agent.
+4. **Execution Center** shows each agent's instruction, tool calls and output for the run.
 
 ## How it is built
 
@@ -58,7 +79,7 @@ Browser ── POST /api/run { task } ──▶ Orchestrator
                                        Agents ──▶ Tools ──▶ sample CSV / JSON
                                           │
                                           ▼
-                                    LLM provider interface (mock today)
+                              LLM provider interface ──▶ mock | Groq | OpenRouter
 ```
 
 The server streams one JSON event per line (plan created, agent started, tool called, tool result, and so on). The browser turns that event list into the relay track, timeline and execution views.
@@ -78,45 +99,32 @@ src/
 │  ├─ orchestrator/         types, planner, run loop, view helpers
 │  ├─ agents/               catalog (metadata) and one file per agent
 │  ├─ tools/                the functions agents call
-│  ├─ llm/                  provider interface and the mock provider
+│  ├─ llm/                  provider interface, mock, Groq/OpenRouter client
 │  └─ store/                localStorage store for history and settings
 └─ data/                    fictional sales, campaigns and notes
 ```
 
 ### Design decisions
 
-- **Hand-written orchestrator, not a framework.** The loop is about 150 lines in `src/lib/orchestrator/run.ts`. It is easy to read and explain, and it runs in a single serverless function. LangGraph remains an option if branching or parallel graphs are needed later.
+- **Hand-written orchestrator, not a framework.** The loop is about 150 lines in `src/lib/orchestrator/run.ts`. It is easy to read and explain, and it runs in a single serverless function.
 - **Agents own their tools.** `src/lib/agents/catalog.ts` lists each agent's tools, and the orchestrator refuses any call outside that list.
-- **Agents pass structured results.** Each agent returns a title, a Markdown body and a list of highlights. Later agents build on the highlights instead of re-reading free text.
-- **One seam for AI providers.** Agents only use the `LLMProvider` interface in `src/lib/llm/types.ts`. Adding Groq or OpenRouter means writing one implementation and returning it from `getProvider()`.
+- **Agents pass structured results.** Each agent returns a title, a Markdown body and a list of highlights. Later agents build on those.
+- **One seam for AI providers.** Agents only use the `LLMProvider` interface in `src/lib/llm/types.ts`. Groq and OpenRouter share one client because both use the OpenAI chat format.
+- **The model's plan is checked by code.** The AI planner returns JSON; unknown agents are dropped, the run order is fixed, and the same safety rules apply as in mock mode. If the reply is unusable, keyword rules take over.
 - **No database.** Run history and settings stay in the browser's local storage.
-
-## Environment variables
-
-Mock mode needs none. For later versions, copy `.env.example` to `.env.local`:
-
-| Variable | Purpose |
-| --- | --- |
-| `NEWUS_LLM_PROVIDER` | `mock` (default). `groq` and `openrouter` are planned. |
-| `GROQ_API_KEY` | Free-tier Groq key, for a later version. |
-| `OPENROUTER_API_KEY` | Free-tier OpenRouter key, for a later version. |
-
-Keys are read on the server only. They are never given a `NEXT_PUBLIC_` prefix, never sent to the browser and never committed: `.env*` files are ignored by git, except `.env.example`.
 
 ## Deploying to Vercel
 
-Nothing is deployed by this repository on its own. When you are ready:
-
 1. Push the repository to GitHub.
 2. In Vercel, choose **Add New → Project** and import the repository. The defaults for Next.js are correct.
-3. Leave environment variables empty for mock mode, or add the ones above under **Settings → Environment Variables**.
-4. Deploy.
+3. Optional: add `GROQ_API_KEY` under **Settings → Environment Variables** for live mode.
+4. Deploy. Every later push redeploys automatically.
 
 The sample CSV files are bundled with the API route through `outputFileTracingIncludes` in `next.config.ts`.
 
 ## Roadmap
 
-- Connect a free-tier AI provider (Groq or OpenRouter) for planning, research summaries and writing.
+- Let the model choose which tools to call inside each agent (model-driven tool calling).
 - Upload your own CSV or Excel file for the Data Analyst Agent.
 - Run independent agents in parallel.
 - Export reports as Markdown or PDF.

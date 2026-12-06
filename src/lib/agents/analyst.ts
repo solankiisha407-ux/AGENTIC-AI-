@@ -52,6 +52,6 @@ export const runAnalystAgent: AgentRunner = async (ctx) => {
       `${topRegion.region} is the largest region with ${fmt.pct(topRegion.share)} of revenue; ${fastestRegion.region} grew fastest in the second half (${fmt.signedPct(fastestRegion.secondHalfGrowth)}).`,
       `${trend.best.month} was the strongest month (${fmt.money(trend.best.revenue)}) and ${trend.worst.month} the weakest (${fmt.money(trend.worst.revenue)}).`,
     ],
-    simulated: false,
+    origin: "computed",
   };
 };

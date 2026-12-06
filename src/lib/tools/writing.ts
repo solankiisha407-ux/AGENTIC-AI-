@@ -1,5 +1,7 @@
 import "server-only";
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
+import { tidyModelMarkdown } from "@/lib/llm/format";
+import type { Origin } from "@/lib/llm/types";
 import type { ToolImpl } from "./types";
 
 export interface Outline {
@@ -9,8 +11,12 @@ export interface Outline {
 
 export interface Draft {
   text: string;
-  simulated: boolean;
+  origin: Origin;
+  model?: string;
 }
+
+/** How much of each earlier agent's output is passed to the model. */
+const FINDINGS_LIMIT = 3500;
 
 export const buildOutline: ToolImpl = async (input, env) => {
   const title = String(input.title ?? "Untitled document");
@@ -28,6 +34,7 @@ export const draftDocument: ToolImpl = async (input, env) => {
   const outline = input.outline as Outline | undefined;
   if (!outline?.sections) throw new Error("draft_document needs the outline from build_outline.");
 
+  // Template used in mock mode, and as the fallback if the model call fails.
   const contributors = env.previous.map((result) => AGENT_BY_ID[result.agentId].name);
   const lines: string[] = ["### Introduction"];
 
@@ -64,21 +71,38 @@ export const draftDocument: ToolImpl = async (input, env) => {
       "",
       "### Recommended next steps",
       "- Add a research or data task so the draft has findings to work from.",
-      "- Connect an AI provider in a later version to generate full prose.",
+      "- Connect an AI provider to generate full prose.",
     );
   }
 
+  const findings = env.previous
+    .map((result) => `## ${result.title} (from the ${AGENT_BY_ID[result.agentId].name})\n${result.output.slice(0, FINDINGS_LIMIT)}`)
+    .join("\n\n");
+
   const result = await env.llm.complete({
-    system: "You are a professional writer. Write a clear, structured document that follows the outline exactly.",
-    prompt: `Task: ${env.task}\nOutline: ${outline.sections.join(" / ")}\nFindings:\n${env.previous
-      .map((r) => `${r.title}:\n${r.highlights.join("\n")}`)
-      .join("\n\n")}`,
+    system:
+      "You are a professional writer. Write a clear, well-organised document that answers the task. Base every factual claim and every number on the findings supplied; do not invent figures. Write in plain, direct prose. Format: Markdown using only '### ' headings and '- ' bullet points. No tables, no '#' or '##' headings, no title line. At most 350 words.",
+    prompt: [
+      `Task: ${env.task}`,
+      `Your assignment: ${env.instruction}`,
+      `Section headings to use, in order: ${outline.sections.join(" / ")}`,
+      "",
+      findings ? `Findings from other agents:\n${findings}` : "No findings were supplied by other agents.",
+    ].join("\n"),
     mockResponse: lines.join("\n"),
+    maxTokens: 1100,
   });
 
-  const data: Draft = { text: result.text, simulated: result.simulated };
-  return {
-    summary: `Drafted “${outline.title}”${result.simulated ? " from a template (no model call)" : ""}`,
-    data,
+  const data: Draft = {
+    text: result.simulated ? result.text : tidyModelMarkdown(result.text),
+    origin: result.simulated ? "simulated" : "ai",
+    model: result.simulated ? undefined : result.model,
   };
+
+  let summary: string;
+  if (!result.simulated) summary = `${result.model} drafted “${outline.title}”`;
+  else if (result.fallbackReason) summary = `Model call failed (${result.fallbackReason}); used the template instead`;
+  else summary = `Drafted “${outline.title}” from a template (no model call)`;
+
+  return { summary, data };
 };

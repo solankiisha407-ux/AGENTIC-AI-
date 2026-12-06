@@ -1,5 +1,6 @@
 import "server-only";
 import type { Collected, CompiledReport } from "@/lib/tools/report";
+import { combineOrigins } from "@/lib/tools/types";
 import type { AgentRunner } from "./types";
 
 export const runReportAgent: AgentRunner = async (ctx) => {
@@ -10,6 +11,7 @@ export const runReportAgent: AgentRunner = async (ctx) => {
     title: "Final report",
     output: report.text,
     highlights: collected.highlights,
-    simulated: collected.sections.some((section) => section.simulated),
+    // The report itself is assembled by code; its label follows what it contains.
+    origin: combineOrigins(collected.sections.map((section) => section.origin)),
   };
 };

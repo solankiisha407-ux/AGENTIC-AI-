@@ -1,6 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ProviderStatus } from "@/lib/llm";
 import type { RunEvent, RunRecord } from "@/lib/orchestrator/types";
 import { createLocalStore } from "@/lib/store/local-store";
 
@@ -31,6 +32,10 @@ interface RunContextValue {
   clearHistory(): void;
   settings: Settings;
   updateSettings(patch: Partial<Settings>): void;
+  /** Which AI provider the server is using. Null until it has loaded. */
+  provider: ProviderStatus | null;
+  /** True when the provider status could not be loaded. */
+  providerError: boolean;
 }
 
 const RunContext = createContext<RunContextValue | null>(null);
@@ -57,6 +62,23 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const abortRef = useRef<AbortController | null>(null);
+  const [provider, setProvider] = useState<ProviderStatus | null>(null);
+  const [providerError, setProviderError] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/status")
+      .then((response) => (response.ok ? (response.json() as Promise<ProviderStatus>) : Promise.reject()))
+      .then((data) => {
+        if (!cancelled) setProvider(data);
+      })
+      .catch(() => {
+        if (!cancelled) setProviderError(true);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const history = useSyncExternalStore(historyStore.subscribe, historyStore.getSnapshot, historyStore.getServerSnapshot);
   const storedSettings = useSyncExternalStore(
@@ -164,8 +186,10 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       clearHistory,
       settings,
       updateSettings,
+      provider,
+      providerError,
     };
-  }, [current, selectedId, history, draft, start, stop, clearHistory, settings, updateSettings]);
+  }, [current, selectedId, history, draft, start, stop, clearHistory, settings, updateSettings, provider, providerError]);
 
   return <RunContext.Provider value={value}>{children}</RunContext.Provider>;
 }

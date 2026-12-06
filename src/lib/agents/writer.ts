@@ -10,6 +10,6 @@ export const runWriterAgent: AgentRunner = async (ctx) => {
     title: "Written summary",
     output: draft.text,
     highlights: [`A ${outline.sections.length}-section draft was written from the available findings.`],
-    simulated: draft.simulated,
+    origin: draft.origin,
   };
 };

@@ -1,4 +1,4 @@
-import type { LLMProvider } from "@/lib/llm/types";
+import type { LLMProvider, Origin } from "@/lib/llm/types";
 import type { AgentId } from "@/lib/orchestrator/types";
 
 /** What an agent hands back to the orchestrator. */
@@ -9,13 +9,15 @@ export interface AgentResult {
   output: string;
   /** Short findings that later agents reuse. */
   highlights: string[];
-  /** True when any part of the output came from a template instead of real computation or a model. */
-  simulated: boolean;
+  /** Whether the output was computed, written by an AI model, or simulated with a template. */
+  origin: Origin;
 }
 
 /** Shared state a tool can read while it runs. */
 export interface ToolEnv {
   task: string;
+  /** The sub-task the orchestrator gave the agent that is calling the tool. */
+  instruction: string;
   previous: AgentResult[];
   llm: LLMProvider;
 }
@@ -27,3 +29,10 @@ export interface ToolOutput<T = unknown> {
 }
 
 export type ToolImpl = (input: Record<string, unknown>, env: ToolEnv) => Promise<ToolOutput>;
+
+/** A mixed result is labelled by its least certain part: AI text, then template text, then computed. */
+export function combineOrigins(origins: Origin[]): Origin {
+  if (origins.includes("ai")) return "ai";
+  if (origins.includes("simulated")) return "simulated";
+  return "computed";
+}

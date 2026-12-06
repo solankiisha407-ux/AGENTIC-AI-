@@ -1,7 +1,5 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import type { ProviderStatus } from "@/lib/llm";
 import { useRun } from "../run-provider";
 import { Badge, buttonClasses, PageHeader, Panel, PanelHeader } from "../ui";
 
@@ -41,24 +39,7 @@ function KeyRow({ name, present }: { name: string; present: boolean }) {
 }
 
 export function SettingsScreen() {
-  const { settings, updateSettings, history, clearHistory, isRunning } = useRun();
-  const [status, setStatus] = useState<ProviderStatus | null>(null);
-  const [statusError, setStatusError] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    fetch("/api/status")
-      .then((response) => (response.ok ? (response.json() as Promise<ProviderStatus>) : Promise.reject()))
-      .then((data) => {
-        if (!cancelled) setStatus(data);
-      })
-      .catch(() => {
-        if (!cancelled) setStatusError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { settings, updateSettings, history, clearHistory, isRunning, provider: status, providerError: statusError } = useRun();
 
   return (
     <>
@@ -70,8 +51,12 @@ export function SettingsScreen() {
 
       <div className="space-y-6">
         <Panel>
-          <PanelHeader title="AI provider" hint="Chosen with NEWUS_LLM_PROVIDER in .env.local">
-            {status ? <Badge tone={status.active.live ? "success" : "warn"}>{status.active.label}</Badge> : null}
+          <PanelHeader title="AI provider" hint="Set with environment variables on the server, never in the browser">
+            {status ? (
+              <Badge tone={status.active.live ? "success" : "warn"}>
+                {status.active.live ? `Live · ${status.active.label}` : status.active.label}
+              </Badge>
+            ) : null}
           </PanelHeader>
           <div className="px-5 py-4">
             {status ? (
@@ -82,8 +67,9 @@ export function SettingsScreen() {
                   <KeyRow name="OPENROUTER_API_KEY" present={status.keys.openrouter} />
                 </ul>
                 <p className="mt-3 text-xs leading-5 text-fog">
-                  Live providers are planned for a later version. Until then every run uses the mock provider and makes no
-                  external calls.
+                  {status.active.live
+                    ? `Model: ${status.active.model}. If a model call fails, that step falls back to a template and is labelled Simulated.`
+                    : "Add a free Groq or OpenRouter key as an environment variable and restart to switch to live mode. See the README for the steps."}
                 </p>
               </>
             ) : statusError ? (

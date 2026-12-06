@@ -11,7 +11,8 @@ import { buttonClasses, PageHeader, Panel } from "../ui";
 const MAX_LENGTH = 2000;
 
 export function WorkspaceScreen() {
-  const { current, isRunning, draft, setDraft, start, stop } = useRun();
+  const { current, isRunning, draft, setDraft, start, stop, provider } = useRun();
+  const live = provider?.active.live ?? false;
   const view = useMemo(() => buildRunView(current), [current]);
   const canSubmit = draft.trim().length >= 3 && !isRunning;
 
@@ -72,8 +73,18 @@ export function WorkspaceScreen() {
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-ink-850/60 px-5 py-3.5">
             <p className="text-xs leading-5 text-fog">
-              <span className="font-medium text-amber-200">Mock mode.</span> Data analysis runs for real on sample files;
-              written text is simulated. <span className="hidden sm:inline">Ctrl + Enter to run.</span>
+              {live ? (
+                <>
+                  <span className="font-medium text-emerald-200">Live AI.</span> {provider?.active.label} plans the task and
+                  writes the text; data analysis is computed on sample files.{" "}
+                </>
+              ) : (
+                <>
+                  <span className="font-medium text-amber-200">Mock mode.</span> Data analysis runs for real on sample
+                  files; written text is simulated.{" "}
+                </>
+              )}
+              <span className="hidden sm:inline">Ctrl + Enter to run.</span>
             </p>
             {isRunning ? (
               <button type="button" onClick={stop} className={buttonClasses.danger}>
