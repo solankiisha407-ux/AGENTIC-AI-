@@ -19,6 +19,8 @@ export interface Briefing {
   origin: Origin;
   /** The model that wrote the briefing, when one did. */
   model?: string;
+  /** Why no model answered, when a live provider was tried and failed. */
+  problem?: string;
 }
 
 const STOP_WORDS = new Set([
@@ -137,15 +139,27 @@ export const lookAtImage: ToolImpl = async (_input, env) => {
     system: `You are a careful assistant looking at a picture the user sent. Answer what they ask about it. Describe what is actually visible, read out any text or numbers accurately, and say when something is unclear or too small to make out instead of guessing. Do not identify real people from their faces. ${FORMAT_RULES}`,
     prompt: `${env.task}${conversation}`,
     image: env.image,
-    mockResponse:
-      "I can't look at pictures yet. That needs an AI provider that reads images, and none is connected on this site. Adding a free Google Gemini key switches it on.",
+    mockResponse: "",
     maxTokens: 1200,
   });
 
+  // Be exact about why the picture was not read: nothing connected, nothing that reads images, or a temporary failure.
+  let unread = "";
+  if (result.simulated) {
+    if (!env.llm.live) {
+      unread = "I can't look at pictures yet. That needs an AI provider that reads images, and none is connected on this site. Adding a free Google Gemini key switches it on.";
+    } else if (result.fallbackReason?.startsWith("none of the connected")) {
+      unread = "I can't look at pictures yet. The AI provider connected to this site only reads text. Adding a free Google Gemini key lets me read images.";
+    } else {
+      unread = `I couldn't read your picture this time, because the AI service that reads images didn't respond: ${result.fallbackReason ?? "no reason was given"}. This is usually temporary, so please send it again in a minute.`;
+    }
+  }
+
   const data: Briefing = {
-    text: result.simulated ? result.text : tidyModelMarkdown(result.text),
+    text: result.simulated ? unread : tidyModelMarkdown(result.text),
     origin: result.simulated ? "simulated" : "ai",
     model: result.simulated ? undefined : result.model,
+    problem: result.simulated ? result.fallbackReason : undefined,
   };
   return {
     summary: result.simulated

@@ -25,31 +25,36 @@ interface ProviderSpec {
   caution?: string;
   /**
    * Model names change and differ between accounts. When set, the provider's model
-   * list is fetched and this chooses the model. It must never pick a paid model.
+   * list is fetched and this ranks the usable models, best first. The first is used;
+   * the next few are fallbacks for when it is overloaded. It must never list a paid model.
    */
-  choose?: (available: string[], preferred: string) => string | null;
+  choose?: (available: string[], preferred: string) => string[];
 }
 
 /** Groq: every model is on the free tier. Skip speech and safety models. */
-function chooseGroq(available: string[], preferred: string): string | null {
+function chooseGroq(available: string[], preferred: string): string[] {
   const chat = available.filter((id) => !/whisper|guard|safeguard|tts|orpheus|speech|embed|compound/i.test(id));
-  if (chat.includes(preferred)) return preferred;
   const order = [/llama-3\.3-70b/i, /llama.*70b/i, /llama-4/i, /gpt-oss-120b/i, /qwen/i, /gpt-oss-20b/i, /llama/i];
-  for (const pattern of order) {
-    const match = chat.find((id) => pattern.test(id));
-    if (match) return match;
-  }
-  return chat[0] ?? null;
+  const rank = (id: string) => {
+    if (id === preferred) return -1;
+    const index = order.findIndex((pattern) => pattern.test(id));
+    return index === -1 ? order.length : index;
+  };
+  return [...chat].sort((a, b) => rank(a) - rank(b));
 }
 
 /** Gemini: stay on the Flash family, which is what the free tier covers. Never pick a Pro model. */
-function chooseGemini(available: string[], preferred: string): string | null {
+function chooseGemini(available: string[], preferred: string): string[] {
   const ids = available.map((id) => id.replace(/^models\//, ""));
-  if (ids.includes(preferred)) return preferred;
   const flash = ids.filter((id) => /^gemini-[\d.]+-flash(-lite)?$/i.test(id));
   const version = (id: string) => Number(/gemini-([\d.]+)-/.exec(id)?.[1] ?? 0);
   const newestFirst = (a: string, b: string) => version(b) - version(a);
-  return flash.filter((id) => !/lite/i.test(id)).sort(newestFirst)[0] ?? flash.sort(newestFirst)[0] ?? null;
+  // The "latest" alias first, then numbered Flash models newest first, then the lighter Flash-Lite ones.
+  return [
+    ...(ids.includes(preferred) ? [preferred] : []),
+    ...flash.filter((id) => !/lite/i.test(id)).sort(newestFirst),
+    ...flash.filter((id) => /lite/i.test(id)).sort(newestFirst),
+  ];
 }
 
 const SPECS: ProviderSpec[] = [
@@ -119,7 +124,15 @@ interface Link {
   apiKey: string;
   baseUrl: string;
   model: string;
+  /** Other models of the same provider to try when the first is overloaded or missing. */
+  alternates: string[];
   /** Set when discovery had to pick a model other than the default. */
+  note?: string;
+}
+
+interface ModelChoice {
+  model: string;
+  alternates: string[];
   note?: string;
 }
 
@@ -150,13 +163,13 @@ function readConfig(): { requested: string; specs: ProviderSpec[]; problem?: str
   return { requested, specs: [chosen, ...withKeys.filter((spec) => spec !== chosen)] };
 }
 
-const modelChoices = new Map<string, Promise<{ model: string; note?: string }>>();
+const modelChoices = new Map<string, Promise<ModelChoice>>();
 
 /**
  * Asks the provider which models this key can use and lets the spec choose one.
  * Remembered for the life of the server process. Listing models costs no tokens.
  */
-function discoverModel(spec: ProviderSpec, baseUrl: string, apiKey: string): Promise<{ model: string; note?: string }> {
+function discoverModel(spec: ProviderSpec, baseUrl: string, apiKey: string): Promise<ModelChoice> {
   const cacheKey = `${spec.id}|${baseUrl}|${apiKey.slice(-6)}`;
   const cached = modelChoices.get(cacheKey);
   if (cached) return cached;
@@ -170,17 +183,18 @@ function discoverModel(spec: ProviderSpec, baseUrl: string, apiKey: string): Pro
     const body = (await response.json()) as { data?: { id?: string; active?: boolean }[] };
     const available = (body.data ?? []).filter((entry) => entry.id && entry.active !== false).map((entry) => entry.id as string);
 
-    const picked = spec.choose?.(available, spec.model) ?? null;
-    if (!picked) return { model: spec.model, note: `No suitable ${spec.label} model was found for this key.` };
+    const [picked, ...rest] = spec.choose?.(available, spec.model) ?? [];
+    const alternates = rest.slice(0, 2);
+    if (!picked) return { model: spec.model, alternates: [], note: `No suitable ${spec.label} model was found for this key.` };
     return picked === spec.model
-      ? { model: picked }
-      : { model: picked, note: `${spec.label}: ${spec.model} is not available to this key, so ${picked} is used.` };
+      ? { model: picked, alternates }
+      : { model: picked, alternates, note: `${spec.label}: ${spec.model} is not available to this key, so ${picked} is used.` };
   })();
 
   // If the list cannot be fetched, use the default now and try again on the next request.
   const safe = choice.catch(() => {
     modelChoices.delete(cacheKey);
-    return { model: spec.model } as { model: string; note?: string };
+    return { model: spec.model, alternates: [] } as ModelChoice;
   });
   modelChoices.set(cacheKey, safe);
   return safe;
@@ -197,10 +211,10 @@ async function resolveChain(): Promise<{ links: Link[]; requested: string; probl
       const baseUrl = (env(`${upper}_BASE_URL`) || (index === 0 ? env("NEWUS_LLM_BASE_URL") : "") || spec.baseUrl).replace(/\/$/, "");
       const override = env(`${upper}_MODEL`) || (index === 0 ? env("NEWUS_LLM_MODEL") : "");
 
-      if (override) return { spec, apiKey, baseUrl, model: override };
-      if (!spec.choose) return { spec, apiKey, baseUrl, model: spec.model };
+      if (override) return { spec, apiKey, baseUrl, model: override, alternates: [] };
+      if (!spec.choose) return { spec, apiKey, baseUrl, model: spec.model, alternates: [] };
       const discovered = await discoverModel(spec, baseUrl, apiKey);
-      return { spec, apiKey, baseUrl, model: discovered.model, note: discovered.note };
+      return { spec, apiKey, baseUrl, model: discovered.model, alternates: discovered.alternates, note: discovered.note };
     }),
   );
 
@@ -223,17 +237,34 @@ const COOLDOWN_MS = 60_000;
 /** Providers that just reported a rate limit are skipped until this time, to save a wasted call. */
 const coolingUntil = new Map<string, number>();
 
+/** A failed call. `status` is the HTTP status, or 0 when the provider could not be reached at all. */
 class ProviderError extends Error {
   constructor(
     message: string,
-    readonly rateLimited: boolean,
+    readonly status: number,
   ) {
     super(message);
   }
 }
 
-async function callProvider(link: Link, request: CompletionRequest): Promise<{ text: string; model: string }> {
-  const { spec, apiKey, baseUrl, model } = link;
+/** Statuses that mean "busy for a moment": worth one more try, then another model. */
+const BUSY = new Set([500, 502, 503, 504, 529]);
+/** Statuses that are about the account or the key, so no other model of that provider will help. */
+const ACCOUNT_PROBLEM = new Set([401, 402, 403]);
+
+/** A plain-language reason for the statuses people actually run into. */
+function explain(label: string, status: number, detail: string): string {
+  if (status === 402) return `${label} has no active plan on this account (its free plan may still need activating)`;
+  if (status === 401 || status === 403) return `${label} rejected the API key`;
+  if (status === 429) return `${label} has reached its free rate limit for now`;
+  if (BUSY.has(status)) return `${label} is overloaded right now`;
+  return `${label} answered with status ${status}${detail ? `: ${detail.slice(0, 140)}` : ""}`;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function callProvider(link: Link, request: CompletionRequest, model: string): Promise<{ text: string; model: string }> {
+  const { spec, apiKey, baseUrl } = link;
   let response: Response;
   try {
     response = await fetch(`${baseUrl}/chat/completions`, {
@@ -262,7 +293,7 @@ async function callProvider(link: Link, request: CompletionRequest): Promise<{ t
     const timedOut = error instanceof Error && error.name === "TimeoutError";
     throw new ProviderError(
       timedOut ? `${spec.label} did not answer within ${REQUEST_TIMEOUT_MS / 1000} seconds` : `${spec.label} could not be reached`,
-      false,
+      0,
     );
   }
 
@@ -272,13 +303,10 @@ async function callProvider(link: Link, request: CompletionRequest): Promise<{ t
 
   if (!response.ok) {
     const message = typeof data?.error === "string" ? data.error : data?.error?.message;
-    throw new ProviderError(
-      `${spec.label} answered with status ${response.status}${message ? `: ${message.slice(0, 140)}` : ""}`,
-      response.status === 429,
-    );
+    throw new ProviderError(explain(spec.label, response.status, message ?? ""), response.status);
   }
   const text = data?.choices?.[0]?.message?.content?.trim();
-  if (!text) throw new ProviderError(`${spec.label} returned an empty answer`, false);
+  if (!text) throw new ProviderError(`${spec.label} returned an empty answer`, 0);
   return { text, model: data?.model?.replace(/^models\//, "") ?? model };
 }
 
@@ -310,18 +338,38 @@ function createChainProvider(links: Link[]): LLMProvider {
           failures.push(`${link.spec.label} is resting after a rate limit`);
           continue;
         }
-        try {
-          const answer = await callProvider(link, request);
-          // Say so when a backup answered, so it is visible in the activity log.
-          return {
-            text: answer.text,
-            simulated: false,
-            model: link === primary ? answer.model : `${answer.model} (${link.spec.label}, backup)`,
-          };
-        } catch (error) {
-          if (error instanceof ProviderError && error.rateLimited) coolingUntil.set(link.spec.id, Date.now() + COOLDOWN_MS);
-          failures.push(error instanceof Error ? error.message : "unknown error");
+        // The provider's chosen model first, then its other free models (for a picture, only ones that read images).
+        const models = [link.model, ...link.alternates].filter((model) => !request.image || link.spec.sees(model));
+        let lastError: ProviderError | null = null;
+        let everyModelRateLimited = models.length > 0;
+
+        for (const model of models) {
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              const answer = await callProvider(link, request, model);
+              // Say so when a backup answered, so it is visible in the activity log.
+              return {
+                text: answer.text,
+                simulated: false,
+                model: link === primary ? answer.model : `${answer.model} (${link.spec.label}, backup)`,
+              };
+            } catch (error) {
+              lastError = error instanceof ProviderError ? error : new ProviderError("unknown error", 0);
+              // Busy for a moment: wait briefly and try the same model once more.
+              if (attempt === 0 && BUSY.has(lastError.status)) {
+                await wait(1200);
+                continue;
+              }
+              break;
+            }
+          }
+          if (lastError?.status !== 429) everyModelRateLimited = false;
+          // A key or plan problem is the same for every model of this provider.
+          if (lastError && ACCOUNT_PROBLEM.has(lastError.status)) break;
         }
+
+        if (everyModelRateLimited) coolingUntil.set(link.spec.id, Date.now() + COOLDOWN_MS);
+        if (lastError) failures.push(lastError.message);
       }
       return { text: request.mockResponse, simulated: true, fallbackReason: failures.join("; ") };
     },
