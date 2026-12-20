@@ -36,6 +36,18 @@ Each agent is a character with a name, a face and a personality, and a task play
 
 The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Each can be shown as a head or a head-and-shoulders portrait, with four expressions: neutral, thinking while it works, happy when it finishes and worried when something fails. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
 
+## On a phone
+
+The layout adapts to small screens instead of shrinking the desktop one:
+
+- A slim top bar with a menu button. The menu slides in with every page, the saved chats, who is signed in and Sign out.
+- The conversation fills the screen, with the message box fixed at the bottom and clear of the home-indicator area on notched phones.
+- The agent team folds into a "tap to see" row, and on the welcome screen it becomes a row you swipe.
+- The admin page shows each person as a card instead of a wide table.
+- Buttons are sized for fingers, and form fields use 16px text so iPhones do not zoom in when one is tapped.
+
+It can also be installed: the site ships a web app manifest and icons, so the browser's "Add to Home screen" gives NEWUS its own icon and opens it full screen.
+
 ## Accounts and the admin page
 
 By default the site is open to everyone. Set the three variables below and it requires sign-in instead, and the account named as admin gets an **Admin** page.
@@ -57,7 +69,9 @@ How it works:
 - **Enforcement:** the sign-in page is shown by the browser, but the server checks the session on every request to `/api/run` and `/api/admin/overview`.
 - **What is recorded:** name, email, sign-in times, device type and a message count. The content of conversations is never stored on the server; chats stay in each person's browser, kept separate per account.
 
-Limits: emails are not verified, there is no password reset (delete the `newus:user:<email>` key in Upstash to let someone sign up again), and the admin cannot yet remove accounts from the page.
+**Removing an account.** The admin page has a Remove button beside every non-admin account. Removing someone deletes the account, signs them out at once (the server checks on each request that the account behind a session still exists), and adds the email to a removed list so it cannot sign up again. "Allow again" on that list lifts the block. Their past sign-ins stay in the log.
+
+Limits: emails are not verified, and there is no password reset yet (remove the account and allow the email again, and the person can sign up afresh).
 
 ## Web search
 

@@ -48,10 +48,10 @@ export function PageHeader({
   children?: React.ReactNode;
 }) {
   return (
-    <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <header className="mb-5 flex flex-wrap items-end justify-between gap-4 sm:mb-8">
       <div className="max-w-2xl">
         <p className="text-xs font-medium uppercase tracking-[0.18em] text-fog">{eyebrow}</p>
-        <h1 className="mt-2 text-balance text-3xl font-semibold tracking-tight text-snow sm:text-4xl">{title}</h1>
+        <h1 className="mt-2 text-balance text-2xl font-semibold tracking-tight text-snow sm:text-4xl">{title}</h1>
         <p className="mt-3 text-pretty text-sm leading-6 text-mist">{description}</p>
       </div>
       {children}

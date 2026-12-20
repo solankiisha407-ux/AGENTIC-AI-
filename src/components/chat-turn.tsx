@@ -63,10 +63,10 @@ function Bubble({
   children: React.ReactNode;
 }) {
   return (
-    <div className="animate-rise flex gap-3">
-      <Avatar who={who} color={color} lively={lively} expression={expression} className="size-12 sm:size-14" />
+    <div className="animate-rise flex gap-2 sm:gap-3">
+      <Avatar who={who} color={color} lively={lively} expression={expression} className="size-9 sm:size-14" />
       <div
-        className="min-w-0 flex-1 rounded-2xl rounded-tl-md border bg-ink-900/70 px-4 py-3"
+        className="min-w-0 flex-1 rounded-2xl rounded-tl-md border bg-ink-900/70 px-3 py-2.5 sm:px-4 sm:py-3"
         style={{ borderColor: `color-mix(in srgb, ${color} 32%, var(--color-line))` }}
       >
         <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
@@ -187,7 +187,7 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
     <div className="space-y-3" data-turn>
       {/* The user's message */}
       <div className="animate-rise flex justify-end">
-        <div className="max-w-[85%] rounded-2xl rounded-tr-md border border-iris/30 bg-iris/10 px-4 py-2.5">
+        <div className="max-w-[88%] rounded-2xl rounded-tr-md border border-iris/30 bg-iris/10 px-3.5 py-2.5 sm:px-4">
           {run.imageThumb ? (
             // A stored preview of the picture the user sent; next/image is for files served by the site.
             // eslint-disable-next-line @next/next/no-img-element
@@ -242,7 +242,7 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
           <p className="mb-3 text-sm leading-6 text-mist">
             {solo ? `Here's what ${AGENT_BY_ID[view.steps[0].agentId].persona.name} came back with.` : "Here's everything put together."}
           </p>
-          <div className="rounded-xl border border-line/70 bg-ink-850/70 p-4">
+          <div className="rounded-xl border border-line/70 bg-ink-850/70 p-3 sm:p-4">
             <Markdown source={run.output} />
           </div>
           {onOpenExecution ? (

@@ -149,7 +149,7 @@ export function TeamBoard({
       aria-pressed={manual === value}
       disabled={locked}
       onClick={() => onManualChange(value)}
-      className={`flex-1 rounded-full px-3 py-1.5 text-xs font-medium transition disabled:cursor-not-allowed ${
+      className={`flex-1 rounded-full px-3 py-2.5 text-xs font-medium transition disabled:cursor-not-allowed sm:py-1.5 ${
         manual === value ? "bg-ink-700 text-snow" : "text-fog hover:text-snow"
       }`}
     >

@@ -11,13 +11,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <AuthGate>
       {pathname === "/login" ? (
-        <main className="min-h-screen px-4 py-10">{children}</main>
+        <main className="min-h-dvh px-4 py-6 sm:py-10">{children}</main>
       ) : (
         <div className="flex min-h-screen">
           <Sidebar />
           <div className="flex min-w-0 flex-1 flex-col">
             <MobileNav />
-            <main className="flex-1 px-4 py-8 sm:px-8 lg:px-12 lg:py-12">
+            <main className="flex-1 px-3 py-4 sm:px-8 sm:py-8 lg:px-12 lg:py-12">
               <div className="mx-auto w-full max-w-6xl">{children}</div>
             </main>
           </div>

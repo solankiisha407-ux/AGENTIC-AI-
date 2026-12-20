@@ -9,7 +9,7 @@ import { buttonClasses } from "../ui";
 type Mode = "signin" | "signup";
 
 const inputClasses =
-  "mt-1.5 block w-full rounded-xl border border-line bg-ink-850 px-3.5 py-2.5 text-sm text-snow outline-none transition placeholder:text-fog/60 focus:border-electric/60";
+  "mt-1.5 block w-full rounded-xl border border-line bg-ink-850 px-3.5 py-3 text-base text-snow outline-none sm:py-2.5 sm:text-sm transition placeholder:text-fog/60 focus:border-electric/60";
 
 export function LoginScreen() {
   const [mode, setMode] = useState<Mode>("signin");
@@ -61,7 +61,7 @@ export function LoginScreen() {
   );
 
   return (
-    <div className="mx-auto flex min-h-[calc(100dvh-5rem)] w-full max-w-md flex-col justify-center">
+    <div className="mx-auto flex min-h-[calc(100dvh-3rem)] w-full max-w-md flex-col justify-center sm:min-h-[calc(100dvh-5rem)]">
       <div className="flex flex-col items-center text-center">
         <Avatar who="newus" pose="portrait" expression="happy" lively className="h-32 w-28" />
         <h1 className="mt-5 text-3xl font-semibold tracking-tight text-snow">
@@ -75,7 +75,7 @@ export function LoginScreen() {
         </div>
       </div>
 
-      <div className="mt-8 rounded-2xl border border-line bg-ink-900/70 p-6 backdrop-blur-sm">
+      <div className="mt-6 rounded-2xl border border-line bg-ink-900/70 p-4 backdrop-blur-sm sm:mt-8 sm:p-6">
         <div role="tablist" aria-label="Sign in or create an account" className="flex rounded-full border border-line bg-ink-850 p-0.5">
           {tab("signin", "Sign in")}
           {tab("signup", "Create account")}

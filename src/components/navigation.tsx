@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { useState } from "react";
 import {
   ExecutionIcon,
   HistoryIcon,
@@ -178,49 +179,160 @@ export function Sidebar() {
   );
 }
 
+/**
+ * Phones and small tablets: a slim top bar, with everything else in a menu that slides
+ * in from the left (pages, saved chats, who is signed in).
+ */
 export function MobileNav() {
   const pathname = usePathname();
-  const { provider } = useRun();
+  const router = useRouter();
+  const { provider, chats, activeChatId, newConversation, openChat, deleteChat, isRunning } = useRun();
   const { user, signOut } = useAuth();
+  const [open, setOpen] = useState(false);
   const links = user?.role === "admin" ? [...LINKS, ADMIN_LINK] : LINKS;
+  const live = provider?.active.live ?? false;
+
+  const toWorkspace = () => {
+    setOpen(false);
+    if (pathname !== "/") router.push("/");
+  };
 
   return (
-    <div className="sticky top-0 z-20 border-b border-line bg-ink-950/90 backdrop-blur lg:hidden">
-      <div className="flex items-center justify-between px-4 pt-4">
-        <Wordmark />
-        <span className="flex items-center gap-2">
-          <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-fog">
-            {provider?.active.live ? "Live AI" : "Mock mode"}
-          </span>
-          {user ? (
-            <button
-              type="button"
-              onClick={() => void signOut()}
-              aria-label={`Sign out ${user.name}`}
-              className="rounded-full border border-line px-2.5 py-0.5 text-xs font-medium text-mist"
-            >
-              Sign out
-            </button>
-          ) : null}
-        </span>
-      </div>
-      <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 py-3">
-        {links.map(({ href, label }) => {
-          const active = pathname === href;
-          return (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active ? "page" : undefined}
-              className={`whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm transition ${
-                active ? "bg-ink-800 text-snow" : "text-fog hover:text-snow"
-              }`}
-            >
-              {label.replace("Agent ", "").replace("Activity ", "").replace("Task ", "")}
-            </Link>
-          );
-        })}
-      </nav>
+    <div className="lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-ink-950/90 px-3 backdrop-blur">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open the menu"
+          aria-expanded={open}
+          className="grid size-10 place-items-center rounded-xl text-mist transition active:bg-ink-800"
+        >
+          <svg viewBox="0 0 24 24" className="size-6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+        <div className="min-w-0 flex-1">
+          <Wordmark />
+        </div>
+        <button
+          type="button"
+          disabled={isRunning}
+          onClick={() => {
+            newConversation();
+            toWorkspace();
+          }}
+          className="rounded-full border border-line px-3.5 py-2.5 text-xs font-medium text-mist transition active:bg-ink-800 disabled:opacity-40"
+        >
+          + New chat
+        </button>
+      </header>
+
+      {open ? (
+        <div
+          className="fixed inset-0 z-40"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setOpen(false);
+          }}
+        >
+          <button type="button" aria-label="Close the menu" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+          <div className="animate-drawer absolute inset-y-0 left-0 flex w-[86%] max-w-xs flex-col overflow-y-auto overscroll-contain border-r border-line bg-ink-900 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
+            <div className="flex items-center justify-between">
+              <Wordmark />
+              <button
+                type="button"
+                onClick={() => setOpen(false)}
+                aria-label="Close the menu"
+                autoFocus
+                className="grid size-10 place-items-center rounded-xl text-mist active:bg-ink-800"
+              >
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            </div>
+
+            <nav aria-label="Main" className="mt-5 flex flex-col gap-1">
+              {links.map(({ href, label, icon: Icon }) => {
+                const active = pathname === href;
+                return (
+                  <Link
+                    key={href}
+                    href={href}
+                    onClick={() => setOpen(false)}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center gap-3 rounded-xl px-3 py-3 text-[0.95rem] ${active ? "bg-ink-800 text-snow" : "text-mist active:bg-ink-800"}`}
+                  >
+                    <Icon className={`size-5 ${active ? "text-violet-300" : "text-fog"}`} />
+                    <span className="font-medium">{label}</span>
+                  </Link>
+                );
+              })}
+            </nav>
+
+            <div className="mt-5 flex-1">
+              <h2 className="px-3 text-xs font-medium uppercase tracking-[0.16em] text-fog">Chats</h2>
+              {chats.length === 0 ? (
+                <p className="mt-2 px-3 text-xs leading-5 text-fog">Your conversations are saved here, on this device only.</p>
+              ) : (
+                <ul className="mt-2 space-y-0.5">
+                  {chats.map((chat) => {
+                    const current = chat.id === activeChatId && pathname === "/";
+                    return (
+                      <li key={chat.id} className={`flex items-center rounded-lg ${current ? "bg-ink-800" : ""}`}>
+                        <button
+                          type="button"
+                          disabled={isRunning}
+                          onClick={() => {
+                            openChat(chat.id);
+                            toWorkspace();
+                          }}
+                          className={`min-w-0 flex-1 truncate px-3 py-2.5 text-left text-sm ${current ? "text-snow" : "text-mist"}`}
+                        >
+                          {chat.title}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isRunning}
+                          onClick={() => {
+                            if (window.confirm(`Delete the chat “${chat.title}”? This cannot be undone.`)) deleteChat(chat.id);
+                          }}
+                          aria-label={`Delete chat: ${chat.title}`}
+                          className="mr-1 grid size-9 shrink-0 place-items-center rounded-md text-fog active:bg-ink-700"
+                        >
+                          ×
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            {user ? (
+              <div className="mt-4 flex items-center gap-3 rounded-xl border border-line bg-ink-850 px-3 py-2.5">
+                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-iris/25 text-sm font-semibold uppercase text-violet-200" aria-hidden="true">
+                  {user.name.slice(0, 1)}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-snow">{user.name}</p>
+                  <p className="truncate text-xs text-fog">{user.role === "admin" ? "Admin" : user.email}</p>
+                </div>
+                <button type="button" onClick={() => void signOut()} className="shrink-0 rounded-full border border-line px-3 py-1.5 text-xs font-medium text-mist">
+                  Sign out
+                </button>
+              </div>
+            ) : null}
+
+            <p className="mt-3 flex items-center gap-2 px-1 text-xs text-fog">
+              <span className={`size-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-300"}`} aria-hidden="true" />
+              {live ? `Live AI · ${provider?.active.label}` : "Mock mode"}
+            </p>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

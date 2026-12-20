@@ -25,6 +25,8 @@
 
 html {
   color-scheme: dark;
+  /* Stops phones enlarging text by themselves when the screen is turned sideways. */
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
@@ -164,6 +166,19 @@ body::before {
   animation: blink 5.5s ease-in-out infinite;
 }
 
+@keyframes drawer {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: none;
+  }
+}
+
+.animate-drawer {
+  animation: drawer 0.22s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
 .animate-bob {
   animation: bob 1.4s ease-in-out infinite;
 }
@@ -175,6 +190,7 @@ body::before {
 @media (prefers-reduced-motion: reduce) {
   .avatar-eyes,
   .animate-bob,
+  .animate-drawer,
   .animate-typing {
     animation: none;
   }

@@ -9,6 +9,7 @@ import { hashPassword, isAdminEmail, newUserId, verifyPassword, type SessionUser
  *   newus:stats:<email>   counters: sign-ins, messages, last sign-in, last active
  *   newus:logins          the most recent sign-ins, newest first
  *   newus:fail:<email>    failed sign-in attempts in the last 15 minutes
+ *   newus:blocked         emails the admin removed, which may not sign up again
  */
 
 interface StoredUser {
@@ -85,6 +86,9 @@ export async function createAccount(input: { name: string; email: string; passwo
     password: hashPassword(input.password),
     createdAt: Date.now(),
   };
+  if ((await redis("SISMEMBER", "newus:blocked", user.email)) === 1) {
+    throw new AccountError("This email can't be used to create an account here.");
+  }
   // NX: only succeeds if no account has this email yet.
   const created = await redis("SET", userKey(user.email), JSON.stringify(user), "NX");
   if (created !== "OK") throw new AccountError("An account with this email already exists. Sign in instead.");
@@ -117,6 +121,21 @@ export async function signIn(email: string, password: string, device: string): P
   return toSession(user);
 }
 
+/**
+ * True while the account behind a session still exists. A session cookie is valid for
+ * 30 days on its own, so this is what makes removing an account take effect at once.
+ * The id is compared too: an account re-created with the same email is a different account.
+ */
+export async function accountStillExists(session: SessionUser): Promise<boolean> {
+  const raw = await redis("GET", userKey(session.email));
+  if (typeof raw !== "string") return false;
+  try {
+    return (JSON.parse(raw) as StoredUser).id === session.id;
+  } catch {
+    return false;
+  }
+}
+
 /** Counts a message for the admin page. Never allowed to break the message itself. */
 export async function recordMessage(email: string): Promise<void> {
   try {
@@ -127,6 +146,25 @@ export async function recordMessage(email: string): Promise<void> {
   } catch {
     // Statistics are best-effort.
   }
+}
+
+/** Deletes an account and blocks its email from signing up again. Admin accounts cannot be removed. */
+export async function removeAccount(email: string): Promise<void> {
+  if (isAdminEmail(email)) throw new AccountError("An admin account can't be removed. Take the email out of ADMIN_EMAIL first.");
+  // Check first, so that a mistyped email is not added to the removed list.
+  if ((await redis("GET", userKey(email))) === null) throw new AccountError("That account no longer exists.");
+  await pipeline([
+    ["DEL", userKey(email)],
+    ["DEL", statsKey(email)],
+    ["DEL", failKey(email)],
+    ["ZREM", "newus:users", email],
+    ["SADD", "newus:blocked", email],
+  ]);
+}
+
+/** Lets a removed email sign up again. */
+export async function allowAgain(email: string): Promise<void> {
+  await redis("SREM", "newus:blocked", email);
 }
 
 /** Redis returns a hash as a flat list: [field, value, field, value, ...]. */
@@ -140,10 +178,11 @@ function hashToRecord(flat: unknown): Record<string, string> {
   return record;
 }
 
-export async function adminOverview(): Promise<{ users: UserSummary[]; logins: LoginEntry[] }> {
-  const [emailsRaw, loginsRaw] = await pipeline([
+export async function adminOverview(): Promise<{ users: UserSummary[]; logins: LoginEntry[]; blocked: string[] }> {
+  const [emailsRaw, loginsRaw, blockedRaw] = await pipeline([
     ["ZRANGE", "newus:users", 0, 499, "REV"],
     ["LRANGE", "newus:logins", 0, 99],
+    ["SMEMBERS", "newus:blocked"],
   ]);
   const emails = (Array.isArray(emailsRaw) ? emailsRaw : []).map(String);
 
@@ -178,5 +217,6 @@ export async function adminOverview(): Promise<{ users: UserSummary[]; logins: L
     }
   });
 
-  return { users, logins };
+  const blocked = (Array.isArray(blockedRaw) ? blockedRaw : []).map(String).sort();
+  return { users, logins, blocked };
 }

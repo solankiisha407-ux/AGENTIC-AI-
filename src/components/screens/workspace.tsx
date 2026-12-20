@@ -98,8 +98,8 @@ export function WorkspaceScreen() {
   return (
     <div className="xl:grid xl:grid-cols-[minmax(0,1fr)_21rem] xl:gap-8">
       {/* ------------------------------ Conversation window ------------------------------ */}
-      <div className="flex min-h-[calc(100dvh-7rem)] min-w-0 flex-col lg:min-h-[calc(100dvh-6rem)]">
-        <div className="flex flex-wrap items-center gap-3 border-b border-line pb-4">
+      <div className="flex min-h-[calc(100dvh-5.5rem)] min-w-0 flex-col sm:min-h-[calc(100dvh-7.5rem)] lg:min-h-[calc(100dvh-6rem)]">
+        <div className="flex flex-wrap items-center gap-3 border-b border-line pb-3 lg:pb-4">
           <div className="min-w-0 flex-1">
             <p className="text-xs font-medium uppercase tracking-[0.18em] text-fog">Conversation</p>
             <h1 className="truncate text-lg font-semibold text-snow">{chatName}</h1>
@@ -107,7 +107,7 @@ export function WorkspaceScreen() {
 
           {/* On small screens the saved-chat list in the sidebar is hidden, so offer it here. */}
           {chats.length ? (
-            <label className="lg:hidden">
+            <label className="hidden">
               <span className="sr-only">Open a saved chat</span>
               <select
                 value={activeChatId ?? ""}
@@ -125,12 +125,14 @@ export function WorkspaceScreen() {
             </label>
           ) : null}
 
-          <Link href="/" target="_blank" rel="noopener" className={buttonClasses.secondary} title="Open a separate chat in a new browser tab">
-            New window
-          </Link>
-          <button type="button" onClick={newConversation} disabled={isRunning || turns.length === 0} className={buttonClasses.secondary}>
-            + New chat
-          </button>
+          <div className="hidden items-center gap-3 lg:flex">
+            <Link href="/" target="_blank" rel="noopener" className={buttonClasses.secondary} title="Open a separate chat in a new browser tab">
+              New window
+            </Link>
+            <button type="button" onClick={newConversation} disabled={isRunning || turns.length === 0} className={buttonClasses.secondary}>
+              + New chat
+            </button>
+          </div>
         </div>
 
         {/* On smaller screens the agent team folds away above the conversation. */}
@@ -144,11 +146,11 @@ export function WorkspaceScreen() {
 
         {turns.length === 0 ? (
           /* Empty chat: introduce NEWUS and offer starting points. */
-          <div className="flex flex-1 flex-col justify-center py-5">
+          <div className="flex flex-1 flex-col justify-center py-3 sm:py-5">
             <div className="flex flex-col items-center text-center">
-              <Avatar who="newus" pose="portrait" expression="happy" lively className="h-32 w-28" />
+              <Avatar who="newus" pose="portrait" expression="happy" lively className="h-24 w-20 sm:h-32 sm:w-28" />
               <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-fog">{NEWUS.role}</p>
-              <h2 className="mt-1 text-balance text-3xl font-semibold tracking-tight text-snow">
+              <h2 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-snow sm:text-3xl">
                 Hi, I&apos;m <span className="text-gradient">NEWUS</span>. Meet my team.
               </h2>
               <p className="mt-2 max-w-xl text-pretty text-sm leading-6 text-mist">
@@ -158,33 +160,34 @@ export function WorkspaceScreen() {
             </div>
 
             {/* The five specialists. Choosing one drops a task for that agent into the message box. */}
-            <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            <ul className="-mx-3 mt-5 flex snap-x gap-2 overflow-x-auto px-3 pb-1 sm:mx-0 sm:grid sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:px-0 sm:pb-0">
               {AGENTS.map((agent) => (
-                <li key={agent.id}>
+                <li key={agent.id} className="w-[6.4rem] shrink-0 snap-start sm:w-auto">
                   <button
                     type="button"
                     onClick={() => setDraft(agent.sampleTask)}
                     title={`Put a task for ${agent.persona.name} in the message box`}
-                    className="group flex w-full flex-col items-center rounded-2xl border border-line bg-ink-900/60 px-3 pb-3 pt-3 text-center transition duration-300 hover:-translate-y-1 hover:bg-ink-900"
+                    className="group flex w-full flex-col items-center rounded-2xl border border-line bg-ink-900/60 px-1.5 pb-2.5 pt-2.5 text-center transition duration-300 hover:-translate-y-1 hover:bg-ink-900 sm:px-3 sm:pb-3 sm:pt-3"
                   >
-                    <Avatar who={agent.id} color={agent.accent} pose="portrait" className="h-28 w-24 transition duration-300 group-hover:scale-105" />
-                    <span className="mt-2 text-base font-semibold" style={{ color: agent.accent }}>
+                    <Avatar who={agent.id} color={agent.accent} pose="portrait" className="h-20 w-[4.25rem] transition duration-300 group-hover:scale-105 sm:h-28 sm:w-24" />
+                    <span className="mt-2 text-sm font-semibold sm:text-base" style={{ color: agent.accent }}>
                       {agent.persona.name}
                     </span>
-                    <span className="text-xs font-medium text-mist">{shortRole(agent)}</span>
+                    <span className="text-[0.7rem] font-medium leading-4 text-mist sm:text-xs">{shortRole(agent)}</span>
                   </button>
                 </li>
               ))}
             </ul>
 
             <div className="mt-4 flex flex-wrap justify-center gap-2">
-              {SAMPLE_TASKS.map((sample) => (
+              {SAMPLE_TASKS.map((sample, index) => (
                 <button
                   key={sample}
                   type="button"
                   onClick={() => send(sample)}
                   disabled={isRunning || needsPick}
-                  className="max-w-full truncate rounded-full border border-line bg-ink-850 px-3.5 py-2 text-left text-xs text-mist transition hover:border-iris/60 hover:text-snow disabled:cursor-not-allowed disabled:opacity-50"
+                  // Two suggestions are enough on a phone; the rest appear on wider screens.
+                  className={`${index > 1 ? "hidden sm:block" : ""} max-w-full truncate rounded-full border border-line bg-ink-850 px-3.5 py-2 text-left text-xs text-mist transition hover:border-iris/60 hover:text-snow disabled:cursor-not-allowed disabled:opacity-50`}
                 >
                   {sample}
                 </button>
@@ -192,9 +195,9 @@ export function WorkspaceScreen() {
             </div>
           </div>
         ) : (
-          <ol className="flex-1 space-y-8 py-6" aria-label="Conversation">
+          <ol className="flex-1 space-y-6 py-4 sm:space-y-8 sm:py-6" aria-label="Conversation">
             {turns.map((run, index) => (
-              <li key={run.id} ref={index === turns.length - 1 ? lastTurn : undefined} className="scroll-mt-28 lg:scroll-mt-6">
+              <li key={run.id} ref={index === turns.length - 1 ? lastTurn : undefined} className="scroll-mt-20 lg:scroll-mt-6">
                 <ChatTurn
                   run={run}
                   onOpenExecution={() => {
@@ -208,7 +211,7 @@ export function WorkspaceScreen() {
         )}
 
         {/* ------------------------------ Message box, fixed to the bottom ------------------------------ */}
-        <div className="sticky bottom-0 z-10 -mx-1 bg-gradient-to-t from-ink-950 from-70% to-transparent px-1 pb-3 pt-6">
+        <div className="sticky bottom-0 z-10 -mx-1 bg-gradient-to-t from-ink-950 from-70% to-transparent px-1 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-5 sm:pb-3 sm:pt-6">
           <form
             onSubmit={(event) => {
               event.preventDefault();
@@ -303,7 +306,7 @@ export function WorkspaceScreen() {
             <label htmlFor="task" className="sr-only">
               Message NEWUS
             </label>
-            <div className="flex items-end gap-3 px-4 pt-3">
+            <div className="flex items-end gap-2 px-3 pt-2.5 sm:gap-3 sm:px-4 sm:pt-3">
               <button
                 type="button"
                 onClick={() => fileInput.current?.click()}
@@ -339,12 +342,12 @@ export function WorkspaceScreen() {
                 style={{ outline: "none" }}
                 placeholder={
                   image
-                    ? "Ask about this picture, or just press Send to have it described"
+                    ? "Ask about this picture, or just press Send"
                     : attachment
-                    ? "Ask about this file, e.g. What are the main trends?"
+                    ? "Ask about this file"
                     : turns.length
                       ? "Reply, ask a follow-up, or give a new task"
-                      : "Say hi, ask a question, paste a picture, or attach an Excel or CSV file"
+                      : "Say hi, ask a question, or give a task"
                 }
                 className="block max-h-48 min-h-12 w-full resize-none bg-transparent py-1 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
               />

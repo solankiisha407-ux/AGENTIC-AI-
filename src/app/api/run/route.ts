@@ -1,6 +1,6 @@
 import { accountsEnabled } from "@/lib/auth/redis";
 import { readSession } from "@/lib/auth/session";
-import { recordMessage } from "@/lib/auth/users";
+import { accountStillExists, recordMessage } from "@/lib/auth/users";
 import { runOrchestration } from "@/lib/orchestrator/run";
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
 import { FILE_LIMITS, HISTORY_LIMITS, IMAGE_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRequest } from "@/lib/orchestrator/types";
@@ -19,6 +19,10 @@ export async function POST(request: Request) {
   const session = accountsEnabled() ? readSession(request) : null;
   if (accountsEnabled() && !session) {
     return Response.json({ error: "Please sign in to use NEWUS." }, { status: 401 });
+  }
+  // An account the admin removed must stop working at once, even with a cookie that has not expired.
+  if (session && !(await accountStillExists(session).catch(() => true))) {
+    return Response.json({ error: "This account is no longer active." }, { status: 401 });
   }
 
   const body = (await request.json().catch(() => null)) as Partial<RunRequest> | null;
