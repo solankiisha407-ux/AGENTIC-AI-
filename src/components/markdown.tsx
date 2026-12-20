@@ -2,8 +2,25 @@
 // bold and inline code. Written by hand to avoid a dependency; it renders React
 // elements only, so agent text can never inject HTML.
 
+/** [label](https://…) links. Only http and https addresses are turned into links. */
+const LINK = /^\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)$/;
+
 function inline(text: string): React.ReactNode[] {
-  return text.split(/(\*\*[^*]+\*\*|`[^`]+`)/g).map((part, index) => {
+  return text.split(/(\*\*[^*]+\*\*|`[^`]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g).map((part, index) => {
+    const link = LINK.exec(part);
+    if (link) {
+      return (
+        <a
+          key={index}
+          href={link[2]}
+          target="_blank"
+          rel="noopener noreferrer nofollow"
+          className="text-cyan-200 underline decoration-cyan-200/40 underline-offset-2 transition hover:text-snow"
+        >
+          {link[1]}
+        </a>
+      );
+    }
     if (part.startsWith("**") && part.endsWith("**")) {
       return (
         <strong key={index} className="font-semibold text-snow">

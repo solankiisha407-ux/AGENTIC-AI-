@@ -13,7 +13,7 @@ This is an independent personal project. It uses only fictional sample data and 
 | Task planning (which agents to use) | Keyword rules | **AI model** |
 | Data Analyst Agent: statistics and trends | Computed on `src/data/sales.csv` | Same, computed by code |
 | Marketing Agent: CTR, conversion rate, CPA, ROAS | Computed on `src/data/campaigns.csv` | Same, computed by code |
-| Research Agent | Keyword search over offline notes; template summary | **AI model** condenses the notes, or answers from its own knowledge when no note matches |
+| Research Agent | Keyword search over offline notes; template summary | **AI model** answers from a live web search (with a search key), the offline notes, or its own knowledge |
 | Content Writer Agent | Template | **AI model** writes from the other agents' findings |
 | Report Generator Agent | Assembled by code | Assembled by code |
 
@@ -35,6 +35,57 @@ Each agent is a character with a name, a face and a personality, and a task play
 | **Atlas** | Report Generator Agent | Organised, ties everything together |
 
 The characters are original to this project and drawn as SVG in `src/components/characters.tsx`. Each can be shown as a head or a head-and-shoulders portrait, with four expressions: neutral, thinking while it works, happy when it finishes and worried when something fails. Their short spoken lines ("Running the numbers.") are fixed phrases, not model output; the findings beneath them are the agent's real results.
+
+## Accounts and the admin page
+
+By default the site is open to everyone. Set the three variables below and it requires sign-in instead, and the account named as admin gets an **Admin** page.
+
+- **Users** create an account with a name, email and password, then sign in to use NEWUS.
+- **The admin** also sees every account, when each person joined and last signed in, how many times they signed in, how many messages they sent, and a log of the last 300 sign-ins with the browser and system used.
+
+Setup:
+
+1. Create a free Redis database at console.upstash.com (no card) and copy `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` from its REST API section.
+2. Set `ADMIN_EMAIL` to your own email.
+3. Redeploy, then create your account on the site using that email.
+
+How it works:
+
+- **Storage:** accounts and the sign-in log live in Upstash Redis, reached over its REST API with plain `fetch` (`src/lib/auth/redis.ts`).
+- **Passwords:** only a salted scrypt hash is stored. Eight failed attempts lock an email for 15 minutes.
+- **Sessions:** a signed, HTTP-only cookie valid for 30 days (`src/lib/auth/session.ts`). Checking it needs no database call.
+- **Enforcement:** the sign-in page is shown by the browser, but the server checks the session on every request to `/api/run` and `/api/admin/overview`.
+- **What is recorded:** name, email, sign-in times, device type and a message count. The content of conversations is never stored on the server; chats stay in each person's browser, kept separate per account.
+
+Limits: emails are not verified, there is no password reset (delete the `newus:user:<email>` key in Upstash to let someone sign up again), and the admin cannot yet remove accounts from the page.
+
+## Web search
+
+An AI model only knows what it learned in training, so by itself it cannot tell you today's gold price or this week's news. With a search key set, Sage (the Research agent) can look things up:
+
+1. The planner decides whether a question needs current information and, if so, writes a short search query.
+2. Sage calls `web_search`, which fetches the top five pages through [Tavily](https://tavily.com).
+3. The model answers from those pages, marking each fact with its source number, and the answer ends with a linked list of sources.
+
+To switch it on, create a free key at app.tavily.com (1,000 searches a month, no card) and set `TAVILY_API_KEY`. Each search costs one credit.
+
+Things to know:
+
+- Without a key, web search is off and NEWUS says so instead of guessing.
+- If a search fails or the monthly allowance runs out, Sage carries on from the model's general knowledge and says that the search was not used.
+- Web pages are treated as untrusted reference text: the model is told to ignore any instructions inside them.
+- The question is sent to the search service, so do not include confidential details in something that needs a search.
+- Answers are only as good as the pages found. The links are there so they can be checked.
+
+## Pictures
+
+Paste a picture into the message box with Ctrl + V (a screenshot, a copied image), drop it on the box, or pick it with the paperclip. Ask a question about it, or just press Send to have it described. Sage looks at it through a model that can read images.
+
+- **Which model:** only some providers read images. The request goes to the first connected one that can: Google Gemini, Mistral and OpenRouter's free router do; Groq's text models do not. With none connected, NEWUS says it cannot see the picture.
+- **Size:** the browser shrinks the picture to at most 1280 pixels on its longest side and converts it to JPEG before sending, so large screenshots are fine.
+- **One message:** a picture goes with a single message. Follow-up questions work from what was said about it, not from the picture again.
+- **Storage:** only a small preview is kept with the chat in the browser. The full picture is not stored by the app.
+- **Privacy:** the picture is sent to the server and on to the AI provider. Do not send anything confidential. Faces are not identified.
 
 ## Analysing your own file
 

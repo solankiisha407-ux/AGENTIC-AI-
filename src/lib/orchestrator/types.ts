@@ -14,6 +14,8 @@ export interface PlanStep {
   instruction: string;
   /** Why the orchestrator selected this agent. */
   reason: string;
+  /** For the Research agent: what to look up on the web, when the task needs current information. */
+  search?: string;
 }
 
 export interface Plan {
@@ -80,6 +82,8 @@ export interface RunRecord {
   error?: string;
   /** Name of the file attached to this message, if any. */
   fileName?: string;
+  /** A small preview of the picture sent with this message, if any. The full picture is not kept. */
+  imageThumb?: string;
 }
 
 /** One earlier exchange in the conversation, sent by the browser so the server stays stateless. */
@@ -102,6 +106,15 @@ export interface AttachedFile {
   text: string;
 }
 
+/** A picture pasted or attached to one message, already shrunk by the browser. */
+export interface AttachedImage {
+  name: string;
+  /** "data:image/jpeg;base64,…" */
+  dataUrl: string;
+}
+
+export const IMAGE_LIMITS = { dataUrlChars: 2_000_000, longestSide: 1280, originalBytes: 20_000_000 } as const;
+
 export const FILE_LIMITS = { chars: 1_000_000, workbookBytes: 5_000_000, rows: 5000, columns: 40, nameChars: 120 } as const;
 
 export interface RunRequest {
@@ -115,4 +128,6 @@ export interface RunRequest {
   history?: HistoryTurn[];
   /** A CSV file for the Data Analyst to work on in place of the sample data. */
   file?: AttachedFile;
+  /** A picture for this one message. */
+  image?: AttachedImage;
 }

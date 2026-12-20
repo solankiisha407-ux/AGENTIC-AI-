@@ -7,8 +7,9 @@ export interface ToolInfo {
   /**
    * "computed": the tool really runs code on the sample data.
    * "model": the tool asks the AI model. In mock mode a template stands in for the model.
+   * "web": the tool fetches live information from the internet, when a search key is set.
    */
-  kind: "computed" | "model";
+  kind: "computed" | "model" | "web";
 }
 
 /** The character an agent plays in the conversation. */
@@ -46,8 +47,8 @@ export const AGENTS: AgentInfo[] = [
     name: "Research Agent",
     role: "Finds and condenses background knowledge",
     description:
-      "Searches the offline notes library for material related to the task and condenses what it finds into key points. With an AI provider connected it can also answer from the model’s general knowledge.",
-    capabilities: ["Topic lookup", "Source matching", "Key-point summaries"],
+      "Looks things up. With web search switched on it searches the internet for current information and cites its sources; otherwise it uses the offline notes library and the AI model’s general knowledge.",
+    capabilities: ["Live web search", "Cited sources", "Reads pictures", "Key-point summaries"],
     tools: [
       {
         name: "search_notes",
@@ -55,8 +56,18 @@ export const AGENTS: AgentInfo[] = [
         kind: "computed",
       },
       {
+        name: "web_search",
+        description: "Searches the internet for current information and returns the top pages.",
+        kind: "web",
+      },
+      {
+        name: "look_at_image",
+        description: "Shows a picture you paste or attach to an AI model that can read images.",
+        kind: "model",
+      },
+      {
         name: "summarise_findings",
-        description: "Asks the AI model to turn the matched notes, or its own knowledge, into a briefing.",
+        description: "Asks the AI model to turn the web pages, the matched notes or its own knowledge into a briefing.",
         kind: "model",
       },
     ],

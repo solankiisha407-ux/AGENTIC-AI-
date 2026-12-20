@@ -16,6 +16,8 @@ export interface CompletionRequest {
   mockResponse: string;
   maxTokens?: number;
   temperature?: number;
+  /** A picture for the model to look at, as a data URL. Only providers that can read images are tried. */
+  image?: string;
 }
 
 export interface CompletionResult {

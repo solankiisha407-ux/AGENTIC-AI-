@@ -108,6 +108,34 @@ export function SettingsScreen() {
         </Panel>
 
         <Panel>
+          <PanelHeader title="Web search" hint="Lets Sage look up current information and cite its sources">
+            {status ? <Badge tone={status.webSearch ? "success" : "neutral"}>{status.webSearch ? "On" : "Off"}</Badge> : null}
+          </PanelHeader>
+          <div className="px-5 py-4">
+            <p className="text-sm leading-6 text-mist">
+              {status?.webSearch
+                ? "Questions about current things (prices, news, recent events) are searched on the web through Tavily, and the answer links to the pages it used."
+                : "Without web search NEWUS cannot know today's prices or news. To switch it on, add a free Tavily key as an environment variable and redeploy."}
+            </p>
+            <p className="mt-2 text-xs leading-5 text-fog">
+              <code className="font-mono text-cyan-200">TAVILY_API_KEY</code>
+              {status?.webSearch ? null : (
+                <>
+                  {" · "}
+                  <a href="https://app.tavily.com" target="_blank" rel="noopener noreferrer" className="text-mist underline underline-offset-2 hover:text-snow">
+                    get a free key
+                  </a>{" "}
+                  (1,000 searches a month, no card)
+                </>
+              )}
+            </p>
+            <p className="mt-2 text-xs leading-5 text-amber-200/80">
+              What you ask is sent to the search service, so don&apos;t put confidential details in a question that needs a web search.
+            </p>
+          </div>
+        </Panel>
+
+        <Panel>
           <PanelHeader title="Demonstration" hint="Options that help show how the orchestrator behaves" />
           <div className="divide-y divide-line/70">
             <Toggle

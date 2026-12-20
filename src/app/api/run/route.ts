@@ -1,6 +1,9 @@
+import { accountsEnabled } from "@/lib/auth/redis";
+import { readSession } from "@/lib/auth/session";
+import { recordMessage } from "@/lib/auth/users";
 import { runOrchestration } from "@/lib/orchestrator/run";
 import { AGENT_BY_ID } from "@/lib/agents/catalog";
-import { FILE_LIMITS, HISTORY_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRequest } from "@/lib/orchestrator/types";
+import { FILE_LIMITS, HISTORY_LIMITS, IMAGE_LIMITS, type AgentId, type HistoryTurn, type RunEvent, type RunRequest } from "@/lib/orchestrator/types";
 import { parseCsv } from "@/lib/tools/csv-parse";
 import type { Upload } from "@/lib/tools/types";
 
@@ -12,6 +15,12 @@ const MAX_TASK_LENGTH = 2000;
  * one RunEvent per line, until the run finishes.
  */
 export async function POST(request: Request) {
+  // With accounts switched on, only signed-in people can use the agents (and the free AI quota).
+  const session = accountsEnabled() ? readSession(request) : null;
+  if (accountsEnabled() && !session) {
+    return Response.json({ error: "Please sign in to use NEWUS." }, { status: 401 });
+  }
+
   const body = (await request.json().catch(() => null)) as Partial<RunRequest> | null;
   const task = typeof body?.task === "string" ? body.task.trim() : "";
 
@@ -62,6 +71,22 @@ export async function POST(request: Request) {
     };
   }
 
+  // A pasted picture arrives as a data URL. Accept only ordinary image types of a sane size.
+  let image: string | undefined;
+  if (body?.image !== undefined && body.image !== null) {
+    const dataUrl = (body.image as { dataUrl?: unknown }).dataUrl;
+    if (typeof dataUrl !== "string" || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(dataUrl)) {
+      return Response.json({ error: "The picture could not be read. Use a JPEG, PNG or WebP image." }, { status: 400 });
+    }
+    if (dataUrl.length > IMAGE_LIMITS.dataUrlChars) {
+      return Response.json({ error: "The picture is too large to send." }, { status: 413 });
+    }
+    image = dataUrl;
+  }
+
+  // Counted for the admin page. Only the count is kept, never what was asked.
+  if (session) await recordMessage(session.email);
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -81,6 +106,7 @@ export async function POST(request: Request) {
           emit,
           request.signal,
           upload,
+          image,
         );
       } catch (error) {
         if (!request.signal.aborted) {

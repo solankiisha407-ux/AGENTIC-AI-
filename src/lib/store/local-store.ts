@@ -8,6 +8,15 @@ export interface LocalStore<T> {
   set(next: T): void;
 }
 
+/**
+ * When someone is signed in, their id (from a cookie the server sets) is added to the
+ * storage key, so two people sharing a browser each see only their own chats.
+ */
+function scoped(key: string): string {
+  const id = /(?:^|;\s*)newus_uid=([^;]+)/.exec(document.cookie)?.[1];
+  return id ? `${key}.${id}` : key;
+}
+
 export function createLocalStore<T>(key: string, fallback: T): LocalStore<T> {
   let value = fallback;
   let loaded = false;
@@ -17,7 +26,7 @@ export function createLocalStore<T>(key: string, fallback: T): LocalStore<T> {
     if (loaded || typeof window === "undefined") return;
     loaded = true;
     try {
-      const raw = window.localStorage.getItem(key);
+      const raw = window.localStorage.getItem(scoped(key));
       if (raw) value = JSON.parse(raw) as T;
     } catch {
       // Unreadable or blocked storage: keep the fallback.
@@ -42,7 +51,7 @@ export function createLocalStore<T>(key: string, fallback: T): LocalStore<T> {
       loaded = true;
       value = next;
       try {
-        window.localStorage.setItem(key, JSON.stringify(next));
+        window.localStorage.setItem(scoped(key), JSON.stringify(next));
       } catch {
         // Storage full or blocked: the value still applies for this session.
       }

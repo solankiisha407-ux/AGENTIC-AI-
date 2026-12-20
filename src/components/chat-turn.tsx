@@ -188,6 +188,11 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
       {/* The user's message */}
       <div className="animate-rise flex justify-end">
         <div className="max-w-[85%] rounded-2xl rounded-tr-md border border-iris/30 bg-iris/10 px-4 py-2.5">
+          {run.imageThumb ? (
+            // A stored preview of the picture the user sent; next/image is for files served by the site.
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={run.imageThumb} alt="The picture sent with this message" className="mb-2 ml-auto max-h-32 w-auto rounded-lg border border-iris/30" />
+          ) : null}
           {run.fileName ? (
             <p className="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-cyan-200">
               <ClipIcon className="size-3.5" />

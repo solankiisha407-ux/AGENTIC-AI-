@@ -35,6 +35,9 @@ export function WorkspaceScreen() {
     attachment,
     attach,
     removeAttachment,
+    image,
+    attachImage,
+    removeImage,
   } = useRun();
   const live = provider?.active.live ?? false;
 
@@ -51,10 +54,12 @@ export function WorkspaceScreen() {
   const [manual, setManual] = useState(false);
   const [picked, setPicked] = useState<AgentId[]>([]);
   const needsPick = manual && picked.length === 0;
-  const canSubmit = draft.trim().length >= 2 && !isRunning && !needsPick;
+  // A picture can be sent with no words at all; it is then simply described.
+  const canSubmit = (draft.trim().length >= 2 || image !== null) && !isRunning && !needsPick;
 
-  const send = (text: string) => {
-    if (text.trim().length < 2 || isRunning || needsPick) return;
+  const send = (typed: string) => {
+    const text = typed.trim().length >= 2 ? typed : image ? "What is in this picture?" : "";
+    if (!text || isRunning || needsPick) return;
     start(text, manual ? picked : []);
     setDraft(""); // The message moves into the conversation and the box is ready for the next one.
   };
@@ -65,7 +70,8 @@ export function WorkspaceScreen() {
   const [dragging, setDragging] = useState(false);
   const addFile = async (file: File | undefined) => {
     if (!file) return;
-    setFileError(await attach(file));
+    // Pictures go to Sage for this one message; spreadsheets stay attached for Digit.
+    setFileError(file.type.startsWith("image/") ? await attachImage(file) : await attach(file));
   };
 
   const togglePick = (agentId: AgentId) =>
@@ -227,7 +233,7 @@ export function WorkspaceScreen() {
             <input
               ref={fileInput}
               type="file"
-              accept=".xlsx,.xlsm,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+              accept=".xlsx,.xlsm,.csv,.tsv,.txt,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/png,image/jpeg,image/webp"
               className="sr-only"
               tabIndex={-1}
               aria-hidden="true"
@@ -262,6 +268,33 @@ export function WorkspaceScreen() {
                 </span>
               </div>
             ) : null}
+            {image ? (
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line/70 px-4 py-2.5">
+                <span className="relative shrink-0">
+                  {/* A local preview of the pasted picture; next/image is for files served by the site. */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={image.thumb} alt="The picture you are about to send" className="h-14 w-auto max-w-28 rounded-lg border border-violet-400/40 object-cover" />
+                  <button
+                    type="button"
+                    onClick={removeImage}
+                    disabled={isRunning}
+                    aria-label="Remove the picture"
+                    className="absolute -right-2 -top-2 grid size-5 place-items-center rounded-full border border-line bg-ink-800 text-snow transition hover:bg-rose-500/60 disabled:cursor-not-allowed"
+                  >
+                    <CrossIcon className="size-3" />
+                  </button>
+                </span>
+                <span className="min-w-0 flex-1 text-xs leading-5 text-fog">
+                  <span className="font-medium text-violet-200">Picture ready.</span> Sage will look at it when you send. It goes
+                  to the server{live ? " and the AI provider" : ""}, so don&apos;t send anything confidential.
+                  {provider && !provider.vision ? (
+                    <span className="block text-amber-200/90">
+                      No connected AI provider can read pictures yet, so NEWUS will not be able to see it. A Google Gemini key adds this.
+                    </span>
+                  ) : null}
+                </span>
+              </div>
+            ) : null}
             {fileError ? (
               <p role="alert" className="border-b border-line/70 px-4 py-2 text-xs leading-5 text-rose-200">
                 {fileError}
@@ -275,8 +308,8 @@ export function WorkspaceScreen() {
                 type="button"
                 onClick={() => fileInput.current?.click()}
                 disabled={isRunning}
-                aria-label="Attach an Excel or CSV file"
-                title="Attach an Excel or CSV file for Digit to analyse"
+                aria-label="Attach a picture, or an Excel or CSV file"
+                title="Attach a picture, or an Excel or CSV file. You can also paste a picture with Ctrl + V."
                 className="mb-1 grid size-10 shrink-0 place-items-center rounded-full border border-line text-mist transition hover:border-aqua/60 hover:text-snow disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ClipIcon className="size-[1.1rem]" />
@@ -285,6 +318,14 @@ export function WorkspaceScreen() {
                 id="task"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
+                onPaste={(event) => {
+                  // Ctrl + V with a picture on the clipboard (a screenshot, a copied image) attaches it.
+                  const pasted = Array.from(event.clipboardData.files).find((file) => file.type.startsWith("image/"));
+                  if (pasted) {
+                    event.preventDefault();
+                    void addFile(pasted);
+                  }
+                }}
                 onKeyDown={(event) => {
                   // Enter sends; Shift + Enter adds a new line. (Not while an input method is composing text.)
                   if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -297,11 +338,13 @@ export function WorkspaceScreen() {
                 // The surrounding box shows focus with its border, so the inner outline is switched off.
                 style={{ outline: "none" }}
                 placeholder={
-                  attachment
+                  image
+                    ? "Ask about this picture, or just press Send to have it described"
+                    : attachment
                     ? "Ask about this file, e.g. What are the main trends?"
                     : turns.length
                       ? "Reply, ask a follow-up, or give a new task"
-                      : "Say hi, ask a question, give a task, or attach an Excel or CSV file"
+                      : "Say hi, ask a question, paste a picture, or attach an Excel or CSV file"
                 }
                 className="block max-h-48 min-h-12 w-full resize-none bg-transparent py-1 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
               />

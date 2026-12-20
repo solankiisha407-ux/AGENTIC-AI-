@@ -3,8 +3,9 @@ import { computeStatistics, detectTrend, loadSalesDataset } from "./data";
 import { findPatterns, profileColumns } from "./explore";
 import { campaignMetrics, loadCampaigns, rankCampaigns } from "./marketing";
 import { collectOutputs, compileReport } from "./report";
-import { searchNotes, summariseFindings } from "./research";
+import { lookAtImage, searchNotes, summariseFindings } from "./research";
 import type { ToolImpl } from "./types";
+import { webSearch } from "./web";
 import { buildOutline, draftDocument } from "./writing";
 
 /**
@@ -13,6 +14,8 @@ import { buildOutline, draftDocument } from "./writing";
  */
 export const TOOLS: Record<string, ToolImpl> = {
   search_notes: searchNotes,
+  web_search: webSearch,
+  look_at_image: lookAtImage,
   summarise_findings: summariseFindings,
   load_dataset: loadSalesDataset,
   compute_statistics: computeStatistics,

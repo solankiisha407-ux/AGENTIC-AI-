@@ -5,12 +5,13 @@ import { AGENTS } from "@/lib/agents/catalog";
 import { Avatar } from "../characters";
 import { ArrowIcon } from "../icons";
 import { useRun } from "../run-provider";
-import { buttonClasses, OriginBadge, PageHeader, Panel } from "../ui";
+import { Badge, buttonClasses, OriginBadge, PageHeader, Panel } from "../ui";
 
 export function MarketplaceScreen() {
   const router = useRouter();
   const { setDraft, provider } = useRun();
   const live = provider?.active.live ?? false;
+  const webOn = provider?.webSearch ?? false;
 
   const trySample = (task: string) => {
     setDraft(task);
@@ -67,7 +68,11 @@ export function MarketplaceScreen() {
                     <p className="font-mono text-xs text-cyan-200">{tool.name}</p>
                     <p className="mt-0.5 text-xs leading-5 text-fog">{tool.description}</p>
                   </div>
-                  <OriginBadge origin={tool.kind === "computed" ? "computed" : live ? "ai" : "simulated"} />
+                  {tool.kind === "web" ? (
+                    <Badge tone={webOn ? "active" : "neutral"}>{webOn ? "Live web" : "Not switched on"}</Badge>
+                  ) : (
+                    <OriginBadge origin={tool.kind === "computed" ? "computed" : live ? "ai" : "simulated"} />
+                  )}
                 </li>
               ))}
             </ul>

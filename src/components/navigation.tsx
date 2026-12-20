@@ -10,6 +10,18 @@ import {
   SettingsIcon,
   WorkspaceIcon,
 } from "./icons";
+
+const ADMIN_LINK = { href: "/admin", label: "Admin", icon: AdminIcon };
+
+function AdminIcon({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d="M12 3l7 3v5.500c0 4.300-2.900 7.900-7 9.500-4.100-1.600-7-5.200-7-9.500V6z" />
+      <path d="M9.300 12.200l1.900 1.900 3.600-3.900" />
+    </svg>
+  );
+}
+import { useAuth } from "./auth-provider";
 import { useRun } from "./run-provider";
 
 const LINKS = [
@@ -41,6 +53,8 @@ export function Sidebar() {
   const router = useRouter();
   const { isRunning, provider, chats, activeChatId, newConversation, openChat, deleteChat } = useRun();
   const live = provider?.active.live ?? false;
+  const { user, signOut } = useAuth();
+  const links = user?.role === "admin" ? [...LINKS, ADMIN_LINK] : LINKS;
 
   const goToWorkspace = () => {
     if (pathname !== "/") router.push("/");
@@ -53,7 +67,7 @@ export function Sidebar() {
       </div>
 
       <nav aria-label="Main" className="mt-8 flex flex-col gap-1">
-        {LINKS.map(({ href, label, icon: Icon }) => {
+        {links.map(({ href, label, icon: Icon }) => {
           const active = pathname === href;
           return (
             <Link
@@ -130,7 +144,26 @@ export function Sidebar() {
         )}
       </div>
 
-      <div className="mt-4 rounded-xl border border-line bg-ink-850 p-3.5">
+      {user ? (
+        <div className="mt-4 flex items-center gap-3 rounded-xl border border-line bg-ink-850 px-3 py-2.5">
+          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-iris/25 text-sm font-semibold uppercase text-violet-200" aria-hidden="true">
+            {user.name.slice(0, 1)}
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-medium text-snow">{user.name}</p>
+            <p className="truncate text-xs text-fog">{user.role === "admin" ? "Admin" : user.email}</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void signOut()}
+            className="shrink-0 rounded-full border border-line px-2.5 py-1 text-xs font-medium text-mist transition hover:border-rose-400/50 hover:text-snow"
+          >
+            Sign out
+          </button>
+        </div>
+      ) : null}
+
+      <div className="mt-3 rounded-xl border border-line bg-ink-850 p-3.5">
         <p className="flex items-center gap-2 text-xs font-medium text-snow">
           <span className={`size-1.5 rounded-full ${live ? "bg-emerald-400" : "bg-amber-300"}`} aria-hidden="true" />
           {live ? `Live AI · ${provider?.active.label}` : "Mock mode"}
@@ -148,17 +181,31 @@ export function Sidebar() {
 export function MobileNav() {
   const pathname = usePathname();
   const { provider } = useRun();
+  const { user, signOut } = useAuth();
+  const links = user?.role === "admin" ? [...LINKS, ADMIN_LINK] : LINKS;
 
   return (
     <div className="sticky top-0 z-20 border-b border-line bg-ink-950/90 backdrop-blur lg:hidden">
       <div className="flex items-center justify-between px-4 pt-4">
         <Wordmark />
-        <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-fog">
-          {provider?.active.live ? "Live AI" : "Mock mode"}
+        <span className="flex items-center gap-2">
+          <span className="rounded-full border border-line px-2.5 py-0.5 text-xs text-fog">
+            {provider?.active.live ? "Live AI" : "Mock mode"}
+          </span>
+          {user ? (
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              aria-label={`Sign out ${user.name}`}
+              className="rounded-full border border-line px-2.5 py-0.5 text-xs font-medium text-mist"
+            >
+              Sign out
+            </button>
+          ) : null}
         </span>
       </div>
       <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 py-3">
-        {LINKS.map(({ href, label }) => {
+        {links.map(({ href, label }) => {
           const active = pathname === href;
           return (
             <Link

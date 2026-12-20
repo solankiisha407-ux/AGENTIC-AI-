@@ -1,10 +1,12 @@
 "use client";
 
+import { reloadTo } from "@/lib/navigate";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ProviderStatus } from "@/lib/llm";
 import {
   FILE_LIMITS,
   HISTORY_LIMITS,
+  IMAGE_LIMITS,
   type AgentId,
   type HistoryTurn,
   type RunEvent,
@@ -36,6 +38,30 @@ export interface Attachment {
   columns: number;
   /** For a workbook with several sheets: which one was read. */
   sheet?: string;
+}
+
+/** A picture waiting to be sent with the next message. */
+export interface PendingImage {
+  name: string;
+  /** Shrunk to a sensible size before sending. */
+  dataUrl: string;
+  /** A tiny preview, kept with the message in the saved chat. */
+  thumb: string;
+}
+
+/** Draws the picture onto a canvas no longer than `longest` pixels on its longest side and returns it as a JPEG. */
+async function shrink(source: ImageBitmap, longest: number, quality: number): Promise<string> {
+  const scale = Math.min(1, longest / Math.max(source.width, source.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(source.width * scale));
+  canvas.height = Math.max(1, Math.round(source.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("no canvas");
+  // A white background, so transparent PNGs do not turn black as JPEGs.
+  context.fillStyle = "#ffffff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(source, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", quality);
 }
 
 const DEFAULT_SETTINGS: Settings = { simulateFailure: false, pace: "normal" };
@@ -77,6 +103,11 @@ interface RunContextValue {
   /** Attaches a file. Resolves to an error message when the file cannot be used, otherwise null. */
   attach(file: File): Promise<string | null>;
   removeAttachment(): void;
+  /** A picture that will go with the next message only. */
+  image: PendingImage | null;
+  /** Takes a pasted or chosen picture. Resolves to an error message when it cannot be used, otherwise null. */
+  attachImage(file: File): Promise<string | null>;
+  removeImage(): void;
   openRun(id: string | null): void;
   clearHistory(): void;
   settings: Settings;
@@ -121,6 +152,8 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
   const [activeChatId, setActiveChatId] = useState<string | null>(null);
   const attachmentRef = useRef<Attachment | null>(null);
   const [attachment, setAttachment] = useState<Attachment | null>(null);
+  const imageRef = useRef<PendingImage | null>(null);
+  const [image, setImage] = useState<PendingImage | null>(null);
   const [provider, setProvider] = useState<ProviderStatus | null>(null);
   const [providerError, setProviderError] = useState(false);
 
@@ -195,12 +228,40 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     setAttachment(null);
   }, []);
 
+  const attachImage = useCallback(async (file: File): Promise<string | null> => {
+    if (!/^image\/(png|jpeg|webp|gif|bmp)$/i.test(file.type)) {
+      return "That kind of picture can't be read. Use a PNG, JPEG or WebP image, or a screenshot.";
+    }
+    if (file.size > IMAGE_LIMITS.originalBytes) return "That picture is too large. Try one under 20 MB.";
+    try {
+      // The browser shrinks the picture first, so only a modest JPEG is ever sent.
+      const bitmap = await createImageBitmap(file);
+      const dataUrl = await shrink(bitmap, IMAGE_LIMITS.longestSide, 0.85);
+      const thumb = await shrink(bitmap, 160, 0.7);
+      bitmap.close();
+      if (dataUrl.length > IMAGE_LIMITS.dataUrlChars) return "That picture is too detailed to send. Try a smaller or cropped one.";
+      const next: PendingImage = { name: file.name || "pasted picture", dataUrl, thumb };
+      imageRef.current = next;
+      setImage(next);
+      return null;
+    } catch {
+      return "The picture could not be opened. It may be damaged or in a format this browser can't read.";
+    }
+  }, []);
+
+  const removeImage = useCallback(() => {
+    imageRef.current = null;
+    setImage(null);
+  }, []);
+
   const selectChat = useCallback((id: string | null) => {
     activeChatRef.current = id;
     setActiveChatId(id);
-    // A file belongs to the chat it was attached in.
+    // A file or picture belongs to the chat it was attached in.
     attachmentRef.current = null;
     setAttachment(null);
+    imageRef.current = null;
+    setImage(null);
     setCurrent(null);
     setSelectedId(null);
   }, []);
@@ -230,6 +291,10 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     }));
 
     const attached = attachmentRef.current;
+    // A picture goes with this one message, then the box is clear again.
+    const picture = imageRef.current;
+    imageRef.current = null;
+    setImage(null);
 
     let record: RunRecord = {
       id: `pending-${Date.now()}`,
@@ -239,6 +304,7 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       status: "running",
       events: [],
       fileName: attached?.name,
+      imageThumb: picture?.thumb,
     };
     setSelectedId(null);
     setCurrent(record);
@@ -254,9 +320,14 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
           agents,
           history: memory,
           file: attached ? { name: attached.name, text: attached.text } : undefined,
+          image: picture ? { name: picture.name, dataUrl: picture.dataUrl } : undefined,
         }),
         signal: controller.signal,
       });
+      if (response.status === 401) {
+        reloadTo("/login");
+        throw new Error("Your sign-in has expired. Please sign in again.");
+      }
       if (!response.ok || !response.body) {
         const problem = (await response.json().catch(() => null)) as { error?: string } | null;
         throw new Error(problem?.error ?? `The server answered with status ${response.status}.`);
@@ -373,6 +444,9 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
       attachment,
       attach,
       removeAttachment,
+      image,
+      attachImage,
+      removeImage,
       openRun: setSelectedId,
       clearHistory,
       settings,
@@ -396,6 +470,9 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     attachment,
     attach,
     removeAttachment,
+    image,
+    attachImage,
+    removeImage,
     clearHistory,
     settings,
     updateSettings,

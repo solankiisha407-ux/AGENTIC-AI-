@@ -32,6 +32,8 @@ export interface ToolEnv {
   history: HistoryTurn[];
   /** Present when the user attached a file to this message. */
   upload?: Upload;
+  /** A picture sent with this message, as a data URL. */
+  image?: string;
   llm: LLMProvider;
 }
 

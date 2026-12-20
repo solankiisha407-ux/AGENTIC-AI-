@@ -14,7 +14,7 @@ const KEYWORDS: Record<string, string[]> = {
   marketing: ["campaign", "marketing", "conversion", "roas", "ctr", "cpa", "ad", "advertising", "channel"],
   analystStrong: ["sales", "revenue", "dataset", "csv", "excel", "statistic", "stat", "trend", "region"],
   analystWeak: ["data", "analyse", "analyze", "analysis"],
-  research: ["research", "investigate", "explain", "what is", "what are", "how does", "how do", "overview", "background", "learn about"],
+  research: ["research", "investigate", "explain", "what is", "what are", "how does", "how do", "overview", "background", "learn about", "search", "look up", "find out"],
   writer: ["write", "draft", "article", "blog", "summary", "summarise", "summarize", "document", "memo", "essay"],
   report: ["report"],
 };
@@ -33,6 +33,10 @@ const DEFAULT_INSTRUCTIONS: Record<AgentId, string> = {
   report: "Collect every agent's output and assemble one final report.",
 };
 
+/** Words that mean the answer depends on what is true right now, so it has to be looked up. */
+const NEEDS_WEB =
+  /\b(today|todays|tonight|tomorrow|yesterday|now|current|currently|latest|recent|recently|live|news|headline|price|prices|rate|rates|weather|forecast|score|stock|share price|this (week|month|year)|20[2-9]\d)\b/i;
+
 /** Greetings, thanks and questions about NEWUS itself. Checked only on short messages. */
 const SMALL_TALK =
   /^\W*(h+i+|he+y+|hell+o+|hola|namaste|yo|good (morning|afternoon|evening)|thanks?|thank you|how are you|who are you|what are you|what is your name|what can you (do|answer|help)|what do you do|help)\b/i;
@@ -44,7 +48,20 @@ function isSmallTalk(task: string): boolean {
   return !Object.keys(KEYWORDS).some((group) => matches(text, group).length > 0);
 }
 
-/** What NEWUS can and cannot do. Used as the offline reply and as facts for the model. */
+/** What NEWUS can and cannot do, which depends on whether web search is switched on. */
+const aboutNewus = (web: boolean) =>
+  ABOUT_NEWUS.replace(
+    "- Search the live internet, so I may not know recent news or prices.",
+    web
+      ? "- Open paywalled or private pages. Web results can also be wrong or out of date, so I link my sources."
+      : "- Search the live internet. Web search has not been switched on for this site, so I may not know recent news or prices.",
+  ).replace(
+    "- **Answer questions and explain topics**, such as how something works or what a term means.",
+    web
+      ? "- **Answer questions and explain topics**, and **look up current information on the web** (prices, news, recent events), with links to the sources."
+      : "- **Answer questions and explain topics**, such as how something works or what a term means.",
+  );
+
 const ABOUT_NEWUS = [
   "I'm NEWUS, the team lead of this workspace. I read what you ask, decide who on my team is needed, and combine their work into one answer.",
   "",
@@ -62,6 +79,7 @@ const ABOUT_NEWUS = [
   "- **Evaluate the built-in marketing campaigns**: click rate, conversion rate, cost per conversion, return on spend.",
   "- **Write** summaries, memos and emails based on what the agents find.",
   "- **Produce a full report** that combines several agents' work.",
+  "- **Look at a picture** you paste or attach (a screenshot, photo or chart) and describe it or answer questions about it. This needs an AI provider that reads images, such as Google Gemini.",
   "- **Follow up** on earlier answers in this conversation, such as “make it shorter” or “write that as an email” (needs the AI model).",
   "",
   "### What I can't do yet",
@@ -84,14 +102,14 @@ const FOLLOW_UP_NEEDS_MODEL =
   "I remember our conversation, but working on an earlier answer (rewording, shortening, explaining further) needs the AI model, and it is not available right now. I can still run a fresh task, for example **Analyse the sales data**.";
 
 /** The built-in conversational reply, used in mock mode and when the model is unavailable. */
-function offlineReply(task: string): string {
+function offlineReply(task: string, web: boolean): string {
   if (/^\W*(thanks?|thank you)\b/i.test(task.trim())) {
     return "You're welcome. Ask me another question or give me a task whenever you're ready.";
   }
   if (/^\W*how are you\b/i.test(task.trim())) {
-    return `Ready to work. ${ABOUT_NEWUS}`;
+    return `Ready to work. ${aboutNewus(web)}`;
   }
-  return `Hi! ${ABOUT_NEWUS}`;
+  return `Hi! ${aboutNewus(web)}`;
 }
 
 const directPlan = (reply: string, origin: "ai" | "simulated"): Plan => ({
@@ -110,6 +128,8 @@ const ORDER: AgentId[] = ["research", "analyst", "marketing", "writer", "report"
 interface Selection {
   reason: string;
   instruction?: string;
+  /** Research only: a web search query. */
+  search?: string;
 }
 
 export function titleFromTask(task: string): string {
@@ -125,7 +145,7 @@ export interface FileInfo {
 }
 
 /** Keyword rules: the mock planner, and the fallback when the AI planner fails. */
-function selectByRules(task: string, file?: FileInfo): { selected: Map<AgentId, Selection>; notes: string[] } {
+function selectByRules(task: string, file?: FileInfo, web = false): { selected: Map<AgentId, Selection>; notes: string[] } {
   const selected = new Map<AgentId, Selection>();
   const notes: string[] = [];
 
@@ -137,6 +157,14 @@ function selectByRules(task: string, file?: FileInfo): { selected: Map<AgentId, 
   const report = matches(task, "report");
 
   if (research.length) selected.set("research", { reason: `The task mentions ${quote(research)}.` });
+  // A question about something current goes to Research with a web search, when search is available.
+  if (web && !file && NEEDS_WEB.test(task)) {
+    selected.set("research", {
+      reason: "The task asks about something current, so it needs a web search.",
+      instruction: "Search the web for current information that answers the task, and cite the sources.",
+      search: task.trim().replace(/\s+/g, " ").slice(0, 200),
+    });
+  }
   if (analystStrong.length) {
     selected.set("analyst", { reason: `The task mentions ${quote(analystStrong)}.` });
   } else if (analystWeak.length && marketing.length === 0) {
@@ -168,6 +196,7 @@ async function selectWithModel(
   llm: LLMProvider,
   history: HistoryTurn[],
   file?: FileInfo,
+  web = false,
 ): Promise<{ selected: Map<AgentId, Selection>; objective?: string; model?: string } | { reply: string } | { error: string }> {
   const catalog = AGENTS.map((agent) => `- "${agent.id}": ${agent.name}. ${agent.description}`).join("\n");
 
@@ -185,6 +214,14 @@ async function selectWithModel(
         : '- "analyst" can only analyse the bundled fictional sales dataset (month, region, orders, units, revenue, returns).',
       '- "marketing" can only analyse the bundled fictional campaign dataset (spend, impressions, clicks, conversions, revenue).',
       '- Use "research" for general knowledge questions and background.',
+      ...(web
+        ? [
+            `- "research" can search the live web. Today's date is ${new Date().toISOString().slice(0, 10)}. When the answer depends on current or recent information (prices, rates, news, weather, scores, events, anything "today" or "latest"), or on specific facts worth checking, add a "search" field to the research step holding a short, specific web search query (for example "gold price per 10 grams India today"). Leave "search" out for timeless explanations.`,
+            "- A question that needs current information is a task for research, never conversation. Do not answer it yourself and do not say you cannot access the internet.",
+          ]
+        : [
+            "- You have no web search. For a question that needs current information (today's prices, news, weather), answer yourself: say you can't look things up online right now because web search has not been switched on, and offer what you can do instead.",
+          ]),
       '- Use "writer" when the user wants prose such as a summary, article or email.',
       '- Use "report" when several agents contribute or the user asks for a report.',
       "",
@@ -195,10 +232,12 @@ async function selectWithModel(
       "- Do not recite your abilities or describe what an orchestrator is unless the user asks what you can do or who you are.",
       "- For a list, put each item on its own line starting with '- ' (use \\n for line breaks inside the JSON string).",
       "- Only state abilities from these facts about yourself:",
-      ABOUT_NEWUS,
+      aboutNewus(web),
       "",
       "For a real task, reply in exactly this JSON shape:",
-      '{"objective": "one short sentence", "steps": [{"agentId": "research", "instruction": "what this agent should do for this task", "reason": "why it is needed"}]}',
+      web
+        ? '{"objective": "one short sentence", "steps": [{"agentId": "research", "instruction": "what this agent should do for this task", "reason": "why it is needed", "search": "optional web search query, research only"}]}'
+        : '{"objective": "one short sentence", "steps": [{"agentId": "research", "instruction": "what this agent should do for this task", "reason": "why it is needed"}]}',
       "",
       ...(history.length
         ? [
@@ -233,12 +272,16 @@ async function selectWithModel(
   if (!Array.isArray(parsed.steps)) return { error: "the model's reply was not valid JSON" };
 
   const selected = new Map<AgentId, Selection>();
-  for (const raw of parsed.steps as { agentId?: unknown; instruction?: unknown; reason?: unknown }[]) {
+  for (const raw of parsed.steps as { agentId?: unknown; instruction?: unknown; reason?: unknown; search?: unknown }[]) {
     const agentId = ORDER.find((id) => id === raw?.agentId);
     if (!agentId || selected.has(agentId)) continue;
     selected.set(agentId, {
       reason: typeof raw.reason === "string" && raw.reason.trim() ? raw.reason.trim().slice(0, 240) : "Selected by the AI planner.",
       instruction: typeof raw.instruction === "string" && raw.instruction.trim() ? raw.instruction.trim().slice(0, 300) : undefined,
+      search:
+        web && agentId === "research" && typeof raw.search === "string" && raw.search.trim().length > 1
+          ? raw.search.trim().replace(/\s+/g, " ").slice(0, 200)
+          : undefined,
     });
   }
   if (selected.size === 0) return { error: "the model did not choose any known agent" };
@@ -279,6 +322,7 @@ function finalisePlan(
       agentId,
       instruction: choice?.instruction ?? DEFAULT_INSTRUCTIONS[agentId],
       reason: choice?.reason ?? "",
+      ...(choice?.search ? { search: choice.search } : {}),
     };
   });
 
@@ -295,7 +339,17 @@ export async function createPlan(
   chosen: AgentId[] = [],
   history: HistoryTurn[] = [],
   file?: FileInfo,
+  web = false,
+  hasImage = false,
 ): Promise<Plan> {
+  // A picture goes straight to Sage, who is the one that can look at it.
+  if (hasImage && chosen.length === 0) {
+    const selected = new Map<AgentId, Selection>([
+      ["research", { reason: "A picture was sent with this message.", instruction: "Look at the picture and answer what was asked about it." }],
+    ]);
+    return finalisePlan(task, selected, "because a picture was attached", []);
+  }
+
   // The user picked the agents by hand: respect that, and only apply the safety rules.
   if (chosen.length) {
     const selected = new Map<AgentId, Selection>(
@@ -308,7 +362,7 @@ export async function createPlan(
   }
 
   if (llm.live) {
-    const attempt = await selectWithModel(task, llm, history, file);
+    const attempt = await selectWithModel(task, llm, history, file, web);
     if ("reply" in attempt) return directPlan(attempt.reply, "ai");
     if (!("error" in attempt)) {
       return finalisePlan(
@@ -320,17 +374,17 @@ export async function createPlan(
         history.length > 0,
       );
     }
-    if (isSmallTalk(task)) return directPlan(offlineReply(task), "simulated");
+    if (isSmallTalk(task)) return directPlan(offlineReply(task, web), "simulated");
     if (isFollowUp(task, history) && !file) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
-    const rules = selectByRules(task, file);
+    const rules = selectByRules(task, file, web);
     return finalisePlan(task, rules.selected, "using keyword rules", [
       `The AI planner could not be used (${attempt.error}), so keyword rules decided.`,
       ...rules.notes,
     ]);
   }
 
-  if (isSmallTalk(task)) return directPlan(offlineReply(task), "simulated");
+  if (isSmallTalk(task)) return directPlan(offlineReply(task, web), "simulated");
   if (isFollowUp(task, history) && !file) return directPlan(FOLLOW_UP_NEEDS_MODEL, "simulated");
-  const rules = selectByRules(task, file);
+  const rules = selectByRules(task, file, web);
   return finalisePlan(task, rules.selected, "using keyword rules (mock planner)", rules.notes);
 }

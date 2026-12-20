@@ -19,6 +19,8 @@ interface ProviderSpec {
   model: string;
   /** Where a free key is created. Shown in Settings. */
   keysUrl: string;
+  /** Whether a given model of this provider can look at pictures. */
+  sees: (model: string) => boolean;
   /** Things worth knowing before using this provider. Shown in Settings. */
   caution?: string;
   /**
@@ -58,6 +60,8 @@ const SPECS: ProviderSpec[] = [
     baseUrl: "https://api.groq.com/openai/v1",
     model: "llama-3.3-70b-versatile",
     keysUrl: "https://console.groq.com/keys",
+    // On Groq only some models take images; the text models (gpt-oss, llama-3.x) do not.
+    sees: (model) => /llama-4|scout|maverick|vision|llava/i.test(model),
     choose: chooseGroq,
   },
   {
@@ -67,6 +71,7 @@ const SPECS: ProviderSpec[] = [
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     model: "gemini-flash-latest",
     keysUrl: "https://aistudio.google.com/apikey",
+    sees: () => true,
     caution:
       "A Gemini key belongs to a Google Cloud project that AI Studio creates for you. Use a personal Google account, and do not turn on billing.",
     choose: chooseGemini,
@@ -78,6 +83,7 @@ const SPECS: ProviderSpec[] = [
     baseUrl: "https://api.mistral.ai/v1",
     model: "mistral-small-latest",
     keysUrl: "https://console.mistral.ai/api-keys",
+    sees: (model) => /small|medium|large|pixtral/i.test(model),
     caution: "On Mistral's free plan, requests may be used to train their models.",
   },
   {
@@ -88,6 +94,7 @@ const SPECS: ProviderSpec[] = [
     // The free router only ever uses free models. No discovery: the catalogue includes paid ones.
     model: "openrouter/free",
     keysUrl: "https://openrouter.ai/keys",
+    sees: () => true,
   },
 ];
 
@@ -238,7 +245,15 @@ async function callProvider(link: Link, request: CompletionRequest): Promise<{ t
         max_tokens: request.maxTokens ?? 1600,
         messages: [
           { role: "system", content: request.system },
-          { role: "user", content: request.prompt },
+          {
+            role: "user",
+            content: request.image
+              ? [
+                  { type: "text", text: request.prompt },
+                  { type: "image_url", image_url: { url: request.image } },
+                ]
+              : request.prompt,
+          },
         ],
       }),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -281,7 +296,16 @@ function createChainProvider(links: Link[]): LLMProvider {
     model: primary.model,
     async complete(request): Promise<CompletionResult> {
       const failures: string[] = [];
-      for (const link of links) {
+      // A picture can only go to a provider whose model reads images.
+      const candidates = request.image ? links.filter((link) => link.spec.sees(link.model)) : links;
+      if (candidates.length === 0) {
+        return {
+          text: request.mockResponse,
+          simulated: true,
+          fallbackReason: "none of the connected AI providers can read images (a Google Gemini key adds this)",
+        };
+      }
+      for (const link of candidates) {
         if ((coolingUntil.get(link.spec.id) ?? 0) > Date.now()) {
           failures.push(`${link.spec.label} is resting after a rate limit`);
           continue;
@@ -333,6 +357,10 @@ export interface ProviderStatus {
   /** What NEWUS_LLM_PROVIDER asks for. */
   requested: string;
   providers: ProviderEntry[];
+  /** Whether the Research agent can search the web (a search key is set). */
+  webSearch: boolean;
+  /** Whether any connected provider can look at pictures. */
+  vision: boolean;
   note: string;
 }
 
@@ -374,6 +402,8 @@ export async function getProviderStatus(): Promise<ProviderStatus> {
     active: { id: provider.id, label: provider.label, live: provider.live, model: provider.model },
     requested,
     providers,
+    webSearch: Boolean(env("TAVILY_API_KEY")) && env("NEWUS_WEB_SEARCH").toLowerCase() !== "off",
+    vision: links.some((link) => link.spec.sees(link.model)),
     note: parts.join(" "),
   };
 }
