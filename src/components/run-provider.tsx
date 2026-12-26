@@ -15,10 +15,13 @@ import {
 import { parseCsv } from "@/lib/tools/csv-parse";
 import { readWorkbook, WorkbookError } from "@/lib/tools/xlsx-read";
 import { createLocalStore } from "@/lib/store/local-store";
+import { VoiceNarrator } from "./voice-narrator";
 
 export interface Settings {
   simulateFailure: boolean;
   pace: "fast" | "normal";
+  /** Read answers aloud, each character in its own voice. */
+  voice: boolean;
 }
 
 /** One conversation: the exchanges NEWUS remembers together. */
@@ -64,7 +67,7 @@ async function shrink(source: ImageBitmap, longest: number, quality: number): Pr
   return canvas.toDataURL("image/jpeg", quality);
 }
 
-const DEFAULT_SETTINGS: Settings = { simulateFailure: false, pace: "normal" };
+const DEFAULT_SETTINGS: Settings = { simulateFailure: false, pace: "normal", voice: false };
 const HISTORY_LIMIT = 25;
 const CHAT_LIMIT = 10;
 const RUNS_PER_CHAT = 20;
@@ -480,7 +483,12 @@ export function RunProvider({ children }: { children: React.ReactNode }) {
     providerError,
   ]);
 
-  return <RunContext.Provider value={value}>{children}</RunContext.Provider>;
+  return (
+    <RunContext.Provider value={value}>
+      <VoiceNarrator run={current} enabled={settings.voice} />
+      {children}
+    </RunContext.Provider>
+  );
 }
 
 export function useRun(): RunContextValue {

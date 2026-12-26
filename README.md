@@ -91,6 +91,16 @@ Things to know:
 - The question is sent to the search service, so do not include confidential details in something that needs a search.
 - Answers are only as good as the pages found. The links are there so they can be checked.
 
+## Voice
+
+The team can talk, and you can talk to it. Both use what is already built into the browser, so there is no key, no account and no cost.
+
+- **Voice on / off** (under the message box, and in Settings): NEWUS and each agent read their part aloud as they work. Each character has its own pitch and pace, and its own voice where the device has several.
+- **Speaker button on any answer**: hear just that answer. Press again to stop.
+- **Microphone button** (Chrome, Edge and Safari): speak your message and it appears in the message box, ready to send. The browser asks for microphone permission the first time. Chrome and Edge send the recording to their own speech service to turn it into text; the app itself never stores or receives audio.
+
+Long answers are shortened for speech and tables are skipped; the full answer is always on screen. The voices come from the device, so they sound different on Windows, Android and iPhone.
+
 ## Pictures
 
 Paste a picture into the message box with Ctrl + V (a screenshot, a copied image), drop it on the box, or pick it with the paperclip. Ask a question about it, or just press Send to have it described. Sage looks at it through a model that can read images.

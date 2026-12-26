@@ -1,8 +1,10 @@
 "use client";
 
+import { useSyncExternalStore } from "react";
 import { AGENTS, type AgentInfo } from "@/lib/agents/catalog";
 import type { AgentId, RunRecord } from "@/lib/orchestrator/types";
 import { formatDuration, type RunView, type StepView, type Tone } from "@/lib/orchestrator/view";
+import { voiceStore } from "@/lib/voice";
 import { Avatar } from "./characters";
 import { statusLine } from "./run-panels";
 import { Badge, StatusBadge } from "./ui";
@@ -52,6 +54,7 @@ function AgentRow({
   onToggle(): void;
 }) {
   const state = rowState(step, planned);
+  const talking = useSyncExternalStore(voiceStore.subscribe, voiceStore.getSnapshot, voiceStore.getServerSnapshot).speaker === agent.id;
   const engaged = state === "queued" || state === "working" || state === "done";
   const lastTool = step?.tools[step.tools.length - 1];
   // Before a run, a ticked agent in manual mode is highlighted so the selection is visible.
@@ -83,8 +86,8 @@ function AgentRow({
         <Avatar
           who={agent.id}
           color={agent.accent}
-          lively={state === "working"}
-          expression={state === "working" ? "thinking" : state === "done" ? "happy" : state === "failed" ? "worried" : "neutral"}
+          lively={state === "working" || talking}
+          expression={talking ? "happy" : state === "working" ? "thinking" : state === "done" ? "happy" : state === "failed" ? "worried" : "neutral"}
           className="size-12"
         />
         {order ? (

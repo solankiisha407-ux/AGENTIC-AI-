@@ -1,13 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { AGENT_BY_ID, NEWUS, shortRole } from "@/lib/agents/catalog";
+import { handoffLine, wrapUpLine } from "@/lib/agents/lines";
 import type { RunRecord } from "@/lib/orchestrator/types";
-import { buildRunView, formatClock, formatDuration, type RunView, type StepView } from "@/lib/orchestrator/view";
+import { buildRunView, formatClock, formatDuration, type StepView } from "@/lib/orchestrator/view";
+import { say, stopSpeaking, toSpeech, voiceStore, voiceSupported, type Speaker } from "@/lib/voice";
 import { Avatar, type CharacterId, type Expression } from "./characters";
-import { CheckIcon, ClipIcon, CopyIcon } from "./icons";
+import { CheckIcon, ClipIcon, CopyIcon, SpeakerIcon, StopIcon } from "./icons";
 import { Markdown } from "./markdown";
 import { Badge, ORIGIN_TONE, OriginBadge } from "./ui";
+import { speechId } from "./voice-narrator";
 
 const ORIGIN_TEXT = {
   computed: "Computed from sample data",
@@ -15,21 +18,10 @@ const ORIGIN_TEXT = {
   simulated: "Simulated text",
 } as const;
 
-/** "Sage", "Sage and Digit", "Sage, Digit and Pitch". */
-function nameList(names: string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
-
-/** What NEWUS says when it hands the work to the team. */
-function handoffLine(view: RunView): string {
-  const workers = view.steps.filter((step) => step.agentId !== "report").map((step) => AGENT_BY_ID[step.agentId].persona.name);
-  const hasReport = view.steps.some((step) => step.agentId === "report");
-  const atlas = AGENT_BY_ID.report.persona.name;
-
-  if (workers.length === 0) return `${atlas}, this one is yours.`;
-  if (workers.length === 1 && !hasReport) return `${workers[0]}, this one is yours.`;
-  return `I'll bring in ${nameList(workers)} for this${hasReport ? `, and ${atlas} will put it all together` : ""}.`;
+/** What a bubble says when its "read aloud" button is pressed. */
+interface Speech {
+  id: string;
+  text: string;
 }
 
 function TypingDots() {
@@ -51,6 +43,7 @@ function Bubble({
   lively,
   expression,
   aside,
+  speech,
   children,
 }: {
   who: CharacterId;
@@ -60,11 +53,23 @@ function Bubble({
   lively?: boolean;
   expression?: Expression;
   aside?: React.ReactNode;
+  speech?: Speech;
   children: React.ReactNode;
 }) {
+  // Whether this bubble is the one being read out right now.
+  const voice = useSyncExternalStore(voiceStore.subscribe, voiceStore.getSnapshot, voiceStore.getServerSnapshot);
+  const speaking = speech !== undefined && voice.item === speech.id;
+  const canSpeak = speech !== undefined && speech.text.length > 0 && voiceSupported();
+
+  const toggleSpeech = () => {
+    if (!speech) return;
+    stopSpeaking();
+    if (!speaking) say(who as Speaker, speech.text, speech.id);
+  };
+
   return (
     <div className="animate-rise flex gap-2 sm:gap-3">
-      <Avatar who={who} color={color} lively={lively} expression={expression} className="size-9 sm:size-14" />
+      <Avatar who={who} color={color} lively={lively || speaking} expression={speaking ? "happy" : expression} className="size-9 sm:size-14" />
       <div
         className="min-w-0 flex-1 rounded-2xl rounded-tl-md border bg-ink-900/70 px-3 py-2.5 sm:px-4 sm:py-3"
         style={{ borderColor: `color-mix(in srgb, ${color} 32%, var(--color-line))` }}
@@ -74,7 +79,23 @@ function Bubble({
             {name}
           </span>
           <span className="text-xs text-fog">{role}</span>
-          {aside ? <span className="ml-auto flex items-center gap-2">{aside}</span> : null}
+          <span className="ml-auto flex items-center gap-2">
+            {aside}
+            {canSpeak ? (
+              <button
+                type="button"
+                onClick={toggleSpeech}
+                aria-label={speaking ? `Stop ${name} speaking` : `Hear ${name} say this`}
+                aria-pressed={speaking}
+                title={speaking ? "Stop" : "Read aloud"}
+                className={`grid size-7 place-items-center rounded-lg border transition ${
+                  speaking ? "border-aqua/70 bg-aqua/15 text-cyan-100" : "border-line text-mist hover:border-electric/60 hover:text-snow"
+                }`}
+              >
+                {speaking ? <StopIcon className="size-3.5" /> : <SpeakerIcon className="size-3.5" />}
+              </button>
+            ) : null}
+          </span>
         </div>
         <div className="mt-2">{children}</div>
       </div>
@@ -82,7 +103,7 @@ function Bubble({
   );
 }
 
-function AgentBubble({ step, soloAnswer }: { step: StepView; soloAnswer: boolean }) {
+function AgentBubble({ step, soloAnswer, speechKey }: { step: StepView; soloAnswer: boolean; speechKey: string }) {
   const agent = AGENT_BY_ID[step.agentId];
   const { persona } = agent;
   const lastTool = step.tools[step.tools.length - 1];
@@ -96,6 +117,11 @@ function AgentBubble({ step, soloAnswer }: { step: StepView; soloAnswer: boolean
       color={agent.accent}
       lively={working}
       expression={working ? "thinking" : step.status === "failed" ? "worried" : "happy"}
+      speech={
+        step.status === "completed"
+          ? { id: speechKey, text: toSpeech([persona.done, ...(step.agentId === "report" ? [] : (step.highlights ?? []).slice(0, 3))].join("\n")) }
+          : undefined
+      }
       aside={
         <>
           {step.attempts > 1 ? <Badge tone="warn">{step.attempts} attempts</Badge> : null}
@@ -206,12 +232,26 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
 
       {/* NEWUS: thinking, answering directly, or handing the work to the team */}
       {direct ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} expression="happy" aside={answerTools}>
+        <Bubble
+          who="newus"
+          name={NEWUS.name}
+          role={NEWUS.role}
+          color={NEWUS.accent}
+          expression="happy"
+          aside={answerTools}
+          speech={{ id: speechId(run, "final"), text: toSpeech(run.output ?? "") }}
+        >
           <Markdown source={run.output ?? ""} />
         </Bubble>
       ) : view.plan ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent}>
-          <p className="text-sm leading-6 text-snow">{handoffLine(view)}</p>
+        <Bubble
+          who="newus"
+          name={NEWUS.name}
+          role={NEWUS.role}
+          color={NEWUS.accent}
+          speech={{ id: speechId(run, "plan"), text: handoffLine(view.steps) }}
+        >
+          <p className="text-sm leading-6 text-snow">{handoffLine(view.steps)}</p>
           <ul className="mt-2 space-y-1">
             {view.steps.map((step) => (
               <li key={step.id} className="text-xs leading-5 text-fog">
@@ -233,15 +273,21 @@ export function ChatTurn({ run, onOpenExecution }: { run: RunRecord; onOpenExecu
 
       {/* Each agent joins the conversation as it starts work */}
       {started.map((step) => (
-        <AgentBubble key={step.id} step={step} soloAnswer={solo} />
+        <AgentBubble key={step.id} step={step} soloAnswer={solo} speechKey={speechId(run, step.id)} />
       ))}
 
       {/* NEWUS: the combined answer, or what went wrong */}
       {!direct && run.output ? (
-        <Bubble who="newus" name={NEWUS.name} role={NEWUS.role} color={NEWUS.accent} expression="happy" aside={answerTools}>
-          <p className="mb-3 text-sm leading-6 text-mist">
-            {solo ? `Here's what ${AGENT_BY_ID[view.steps[0].agentId].persona.name} came back with.` : "Here's everything put together."}
-          </p>
+        <Bubble
+          who="newus"
+          name={NEWUS.name}
+          role={NEWUS.role}
+          color={NEWUS.accent}
+          expression="happy"
+          aside={answerTools}
+          speech={{ id: speechId(run, "final"), text: toSpeech(`${wrapUpLine(view.steps)}\n${run.output}`, 900) }}
+        >
+          <p className="mb-3 text-sm leading-6 text-mist">{wrapUpLine(view.steps)}</p>
           <div className="rounded-xl border border-line/70 bg-ink-850/70 p-3 sm:p-4">
             <Markdown source={run.output} />
           </div>

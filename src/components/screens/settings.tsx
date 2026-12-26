@@ -136,8 +136,14 @@ export function SettingsScreen() {
         </Panel>
 
         <Panel>
-          <PanelHeader title="Demonstration" hint="Options that help show how the orchestrator behaves" />
+          <PanelHeader title="Voice and demonstration" hint="How the team talks, and options that help show how the orchestrator behaves" />
           <div className="divide-y divide-line/70">
+            <Toggle
+              label="Read answers aloud"
+              description="NEWUS and each agent speak in their own voice as they work. Uses the voices built into your browser and device, so it is free and nothing is sent anywhere. You can also tap the speaker on any answer to hear just that one."
+              checked={settings.voice}
+              onChange={(next) => updateSettings({ voice: next })}
+            />
             <Toggle
               label="Inject a tool failure"
               description="The first tool call of each run fails once, so you can watch the orchestrator retry the agent and recover."

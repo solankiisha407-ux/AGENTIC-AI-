@@ -6,15 +6,32 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AGENTS, NEWUS, SAMPLE_TASKS, shortRole } from "@/lib/agents/catalog";
 import type { AgentId } from "@/lib/orchestrator/types";
 import { buildRunView } from "@/lib/orchestrator/view";
+import { say, stopSpeaking, voiceSupported } from "@/lib/voice";
 import { Avatar } from "../characters";
 import { ChatTurn } from "../chat-turn";
-import { ArrowIcon, ClipIcon, CrossIcon, StopIcon } from "../icons";
+import { ArrowIcon, ClipIcon, CrossIcon, MicIcon, SpeakerIcon, SpeakerOffIcon, StopIcon } from "../icons";
 import { Timeline } from "../run-panels";
 import { useRun } from "../run-provider";
 import { TeamBoard } from "../team-board";
 import { buttonClasses } from "../ui";
 
 const MAX_LENGTH = 2000;
+
+/** The parts of the browser's speech-recognition object this page uses (it has no built-in TypeScript types). */
+interface Dictation {
+  lang: string;
+  interimResults: boolean;
+  continuous: boolean;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+interface DictationWindow {
+  SpeechRecognition?: new () => Dictation;
+  webkitSpeechRecognition?: new () => Dictation;
+}
 
 export function WorkspaceScreen() {
   const router = useRouter();
@@ -38,6 +55,8 @@ export function WorkspaceScreen() {
     image,
     attachImage,
     removeImage,
+    settings,
+    updateSettings,
   } = useRun();
   const live = provider?.active.live ?? false;
 
@@ -72,6 +91,60 @@ export function WorkspaceScreen() {
     if (!file) return;
     // Pictures go to Sage for this one message; spreadsheets stay attached for Digit.
     setFileError(file.type.startsWith("image/") ? await attachImage(file) : await attach(file));
+  };
+
+  // Voice: the team reads its answers aloud. Checked after loading, because only the browser knows.
+  const [canSpeak, setCanSpeak] = useState(false);
+  const [canListen, setCanListen] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser abilities are unknown while the page is prepared on the server
+    setCanSpeak(voiceSupported());
+    setCanListen("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
+  }, []);
+  const toggleVoice = () => {
+    const on = !settings.voice;
+    updateSettings({ voice: on });
+    stopSpeaking();
+    // Speaking straight away confirms the switch, and phones only allow speech that starts from a tap.
+    if (on) say("newus", "Voice is on. I'll read the answers to you.");
+  };
+
+  // Dictation: speak into the microphone and the words appear in the message box.
+  const recognition = useRef<Dictation | null>(null);
+  const [listening, setListening] = useState(false);
+  const toggleMic = () => {
+    if (listening) {
+      recognition.current?.stop();
+      return;
+    }
+    const Recogniser = (window as unknown as DictationWindow).SpeechRecognition ?? (window as unknown as DictationWindow).webkitSpeechRecognition;
+    if (!Recogniser) return;
+    stopSpeaking(); // So the microphone does not pick up the team talking.
+    const session = new Recogniser();
+    const before = draft.trim();
+    session.lang = navigator.language || "en-IN";
+    session.interimResults = true;
+    session.continuous = false;
+    session.onresult = (event) => {
+      const heard = Array.from(event.results, (result) => result[0].transcript).join(" ").trim();
+      setDraft(before ? `${before} ${heard}` : heard);
+    };
+    session.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        setFileError("The microphone is blocked for this site. Allow it in the browser's address bar, then try again.");
+      } else if (event.error !== "no-speech" && event.error !== "aborted") {
+        setFileError("The microphone could not be used just now. Try again.");
+      }
+    };
+    session.onend = () => setListening(false);
+    recognition.current = session;
+    setFileError(null);
+    setListening(true);
+    try {
+      session.start();
+    } catch {
+      setListening(false);
+    }
   };
 
   const togglePick = (agentId: AgentId) =>
@@ -317,6 +390,21 @@ export function WorkspaceScreen() {
               >
                 <ClipIcon className="size-[1.1rem]" />
               </button>
+              {canListen ? (
+                <button
+                  type="button"
+                  onClick={toggleMic}
+                  disabled={isRunning}
+                  aria-label={listening ? "Stop listening" : "Speak your message"}
+                  aria-pressed={listening}
+                  title={listening ? "Listening… tap to stop" : "Speak your message"}
+                  className={`mb-1 grid size-10 shrink-0 place-items-center rounded-full border transition disabled:cursor-not-allowed disabled:opacity-40 ${
+                    listening ? "animate-halo border-rose-400/70 bg-rose-500/20 text-rose-100" : "border-line text-mist hover:border-aqua/60 hover:text-snow"
+                  }`}
+                >
+                  <MicIcon className="size-[1.1rem]" />
+                </button>
+              ) : null}
               <textarea
                 id="task"
                 value={draft}
@@ -346,24 +434,29 @@ export function WorkspaceScreen() {
                     : attachment
                     ? "Ask about this file"
                     : turns.length
-                      ? "Reply, ask a follow-up, or give a new task"
-                      : "Say hi, ask a question, or give a task"
+                      ? listening
+                        ? "Listening…"
+                        : "Reply, ask a follow-up, or give a new task"
+                      : listening
+                        ? "Listening…"
+                        : "Say hi, ask a question, or give a task"
                 }
                 className="block max-h-48 min-h-12 w-full resize-none bg-transparent py-1 text-base leading-7 text-snow outline-none placeholder:text-fog/70"
               />
               {isRunning ? (
-                <button type="button" onClick={stop} className={`${buttonClasses.danger} mb-1 shrink-0`}>
+                <button type="button" onClick={stop} aria-label="Stop" className={`${buttonClasses.danger} mb-1 shrink-0`}>
                   <StopIcon className="size-4" />
-                  Stop
+                  <span className="hidden sm:inline">Stop</span>
                 </button>
               ) : (
-                <button type="submit" disabled={!canSubmit} className={`${buttonClasses.primary} mb-1 shrink-0`}>
-                  Send
+                <button type="submit" disabled={!canSubmit} aria-label="Send" className={`${buttonClasses.primary} mb-1 shrink-0`}>
+                  <span className="hidden sm:inline">Send</span>
                   <ArrowIcon className="size-4" />
                 </button>
               )}
             </div>
-            <p className="px-4 pb-2.5 pt-1.5 text-xs leading-5 text-fog">
+            <div className="flex items-start gap-3 px-4 pb-2.5 pt-1.5">
+            <p className="min-w-0 flex-1 text-xs leading-5 text-fog">
               {needsPick ? (
                 <span className="font-medium text-amber-200">Tick at least one agent in the Agent team panel, or switch back to Auto. </span>
               ) : live ? (
@@ -376,6 +469,21 @@ export function WorkspaceScreen() {
                 : ""}
               <span className="hidden sm:inline">Enter to send, Shift + Enter for a new line.</span>
             </p>
+            {canSpeak ? (
+              <button
+                type="button"
+                onClick={toggleVoice}
+                aria-pressed={settings.voice}
+                title={settings.voice ? "The team reads answers aloud. Tap to turn off." : "Have the team read answers aloud"}
+                className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition ${
+                  settings.voice ? "border-aqua/60 bg-aqua/15 text-cyan-100" : "border-line text-fog hover:text-snow"
+                }`}
+              >
+                {settings.voice ? <SpeakerIcon className="size-3.5" /> : <SpeakerOffIcon className="size-3.5" />}
+                Voice {settings.voice ? "on" : "off"}
+              </button>
+            ) : null}
+            </div>
           </form>
         </div>
       </div>
