@@ -7,6 +7,7 @@ import { AGENTS, NEWUS, SAMPLE_TASKS, shortRole } from "@/lib/agents/catalog";
 import type { AgentId } from "@/lib/orchestrator/types";
 import { buildRunView } from "@/lib/orchestrator/view";
 import { say, stopSpeaking, voiceSupported } from "@/lib/voice";
+import { useAuth } from "../auth-provider";
 import { Avatar } from "../characters";
 import { ChatTurn } from "../chat-turn";
 import { ArrowIcon, ClipIcon, CrossIcon, MicIcon, SpeakerIcon, SpeakerOffIcon, StopIcon } from "../icons";
@@ -58,6 +59,8 @@ export function WorkspaceScreen() {
     settings,
     updateSettings,
   } = useRun();
+  // The first name of whoever is signed in, so NEWUS can greet them (empty when accounts are off).
+  const firstName = (useAuth().user?.name ?? "").trim().split(/\s+/)[0] ?? "";
   const live = provider?.active.live ?? false;
 
   // The conversation window: remembered exchanges, plus the one in progress (or one that failed).
@@ -106,7 +109,7 @@ export function WorkspaceScreen() {
     updateSettings({ voice: on });
     stopSpeaking();
     // Speaking straight away confirms the switch, and phones only allow speech that starts from a tap.
-    if (on) say("newus", "Voice is on. I'll read the answers to you.");
+    if (on) say("newus", `${firstName ? `Hi ${firstName}. ` : ""}Voice is on. I'll read the answers to you.`);
   };
 
   // Dictation: speak into the microphone and the words appear in the message box.
@@ -224,7 +227,7 @@ export function WorkspaceScreen() {
               <Avatar who="newus" pose="portrait" expression="happy" lively className="h-24 w-20 sm:h-32 sm:w-28" />
               <p className="mt-3 text-xs font-medium uppercase tracking-[0.18em] text-fog">{NEWUS.role}</p>
               <h2 className="mt-1 text-balance text-2xl font-semibold tracking-tight text-snow sm:text-3xl">
-                Hi, I&apos;m <span className="text-gradient">NEWUS</span>. Meet my team.
+                Hi{firstName ? ` ${firstName}` : ""}, I&apos;m <span className="text-gradient">NEWUS</span>. Meet my team.
               </h2>
               <p className="mt-2 max-w-xl text-pretty text-sm leading-6 text-mist">
                 Say hello, ask a question or hand over a task. I answer conversation myself and bring in the right
